@@ -3,7 +3,7 @@
 **Цель:** одно-платная x86-64 прошивка: 16-битный reset → long mode → инит DRAM и PCH → Linux с AHCI-диска. Всё плат-специфичное — в `board/x230/`, остальное generic под будущие порты.
 
 **Критерии готовности:**
-- [ ] QEMU q35: reset → long mode, строка `0xBoot` в debugcon (0xE9), gdb цепляется
+- [x] QEMU q35: reset → long mode, строка `0xBoot` в debugcon (0xE9), gdb цепляется
 - [ ] На железе: своя прошивка в верхнем 4 МБ чипе, breadcrumb-лог читается программатором, restore из бэкапа проверен
 - [ ] DRAM: оба SO-DIMM слота, memtest в прошивке проходит
 - [ ] Linux 6.x грузится с AHCI до userspace; power-on → первая строка ядра ≤ 500 мс (сток замерить до старта)
