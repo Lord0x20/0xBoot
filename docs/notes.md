@@ -43,6 +43,22 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
 - AHCI: 0:31.2
 - reboot: outb(0xCF9, 0x06)
 
+## SPI и breadcrumb-лог
+
+- адресация PCH сквозная: нижний чип 8M = 0x000000..0x7FFFFF, верхний 4M = 0x800000..0xBFFFFF.
+  то есть flash addr = 0x800000 + image offset (reset-вектор: 0xBFFFF0).
+- SPIBAR = (RCBA & 0xFFFFC000) + 0x3800; RCBA — LPC 0:31.0 cfg 0xF0.
+- 0x04 HSFS (u16): FDONE 0x1, FCERR 0x2, FDV 0x4000
+- 0x06 HSFC (u16): FGO 0x1, FCYCLE 2:1 (0 rd, 2 wr, 3 erase), FDBC (n-1)<<8
+- 0x08 FADDR, 0x10..0x4F FDATA (64 байта), 0xB0 FDOC, 0xB4 FDOD
+- BIOS_CNTL (LPC cfg 0xDC): BIOSWE 0x01, BLE 0x02, SMM_BWP 0x20 — ставим BIOSWE, снимаем BLE/SMM_BWP
+- размер флеша: FDOC=4 → FLMAP0, FDOC=0x1000 → FLCOMP; size = 1<<(19+(FLCOMP&7)),
+  плюс второй чип 1<<(19+((FLCOMP>>3)&7)) если FLMAP0[9:8]!=0
+- сверка с coreboot src/southbridge/intel/common/spi.c (GPL-2.0-or-later)
+
+лог: сектор flash 0xBE0000 (image 0x3E0000, маппинг 0xFFFE0000), 8-байтные записи
+{0x30327830 = "0x20" LE, step}; пишем в первый слот из FF; нет слота — erase 4k.
+
 ## QEMU стенд
 
     -machine q35 -bios build/0xboot.rom -debugcon stdio

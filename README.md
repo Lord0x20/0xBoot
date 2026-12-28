@@ -14,7 +14,8 @@
 ## статус
 
 - [x] QEMU: reset → long mode, печать в debugcon
-- [ ] железо: SPI + breadcrumbs
+- [x] SPI hardware sequencing + breadcrumb-лог (код), flash.sh (тест на фейк-flashrom)
+- [~] железо: SPI, breadcrumbs — ждёт X230 + CH341A, не проверено
 - [ ] DRAM init
 - [ ] AHCI + ACPI
 - [ ] Linux payload
