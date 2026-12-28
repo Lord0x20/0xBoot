@@ -10,12 +10,15 @@
 
     make          # build/0xboot.rom, 4 МБ
     make run      # QEMU q35, debugcon в stdout
+    make test     # selftest-сборка: spd/smbus/план/memtest, ищет "selftest PASS"
 
 ## статус
 
-- [x] QEMU: reset → long mode, печать в debugcon
+- [x] QEMU: reset → long mode, debugcon (+CR4.OSFXSR, gcc шлёт SSE)
 - [x] SPI hardware sequencing + breadcrumb-лог (код), flash.sh (тест на фейк-flashrom)
 - [~] железо: SPI, breadcrumbs — ждёт X230 + CH341A, не проверено
-- [ ] DRAM init
+- [x] SMBus (ICH9 byte-data), DDR3 SPD-декодер, план частота/CL — `make test`
+- [x] memtest (qemu, 4M..5M)
+- [~] DRAM init: скан SPD и план есть; регистры MC + training — следующее (3b)
 - [ ] AHCI + ACPI
 - [ ] Linux payload

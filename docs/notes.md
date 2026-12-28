@@ -59,6 +59,23 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
 лог: сектор flash 0xBE0000 (image 0x3E0000, маппинг 0xFFFE0000), 8-байтные записи
 {0x30327830 = "0x20" LE, step}; пишем в первый слот из FF; нет слота — erase 4k.
 
+## SMBus / SPD / DRAM
+
+- SMBus: PCI 0:31.3, BAR 0x20 (I/O, 32 байта), HOSTC 0x40 (HST_EN 0x01, SMI 0x02, I2C_EN 0x04)
+  - обязательно COMMAND.IOSE (0x04 |= 0x01) — без него I/O BAR не декодируется (и в qemu тоже)
+  - base: 0x400 (мы выставляем сами, PMBASE в этот момент ещё 0) / 0x55-маска clock gating в cfg 0x80
+  - регистры: 0x00 HST_STS (BUSY 0x01, INTR 0x02, ERR 0x1C), 0x02 HST_CNT (BYTE_DATA 0x08, START 0x40),
+    0x03 CMD, 0x04 XMIT ((dev<<1)|rw), 0x05 D0, 0x06 D1
+  - SPD на 0x50 (dimm0) и 0x51 (dimm1), читаем byte-data (write cmd, read 1 байт)
+- SPD DDR3, 256 байт: 2=0x0b, 3=module (3=so-dimm), 4=плотность(3:0)+банки(6:4),
+  5=row(5:3)+col(2:0), 7=ранги(5:3)+ширина чипа(2:0), 8=шина; 10/11=MTB; 12=tCK; 14-15=CAS-битмап (CL4=bit0);
+  16 tAA, 17 tWR, 18 tRCD, 19 tRRD, 20 tRP, 21-23 tRAS/tRC, 24-25 tRFC, 26 tWTR, 27 tRTP, 28-29 tFAW;
+  126-127 CRC16 (poly 0x1021, init 0; 126 байт или 117 если spd[0]&0x80)
+- DDR3-1600 tCK=320 (1/256 нс), 1333=384, 1066=480, 800=640
+- memtest пока гоняем 4M..5M (в QEMU; на железе — после raminit)
+- coreboot native raminit (для Ivy Bridge): raminit_native.c ~753 строки + raminit_common.c ~3008 —
+  порт отдельным куском, с нуля слепо не пишем. альтернатива — MRC блоб, решим с платой.
+
 ## QEMU стенд
 
     -machine q35 -bios build/0xboot.rom -debugcon stdio
