@@ -28,4 +28,14 @@ static inline u32 inl(u16 port) {
     return r;
 }
 
+static inline void outw(u16 port, u16 v) {
+    __asm__ volatile ("outw %0, %1" : : "a"(v), "Nd"(port));
+}
+
+static inline u16 inw(u16 port) {
+    u16 r;
+    __asm__ volatile ("inw %1, %0" : "=a"(r) : "Nd"(port));
+    return r;
+}
+
 #endif

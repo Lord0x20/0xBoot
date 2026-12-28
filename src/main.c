@@ -95,6 +95,7 @@ void main(void) {
         dram_scan(&sm);
 
     pch_hpet_enable();
+    pch_pm_init();
     acpi_build();
     int nt = acpi_verify();
     if (nt >= 0) {

@@ -121,6 +121,33 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
 - qemu: -serial file:build/serial.log. ядро видит acpi_rsdp_addr, но пишет
   "ACPI: Unable to enable ACPI": нет FADT/DSDT — это шаг 6.
 
+## ACPI mode + FADT/FACS/DSDT + reboot (шаг 6)
+
+- PM: LPC 0:31.0 cfg 0x40 PMBASE = 0x600|1; cfg 0x44 ACPI_CTRL = 0x80 (ACPI_EN, SCI=IRQ9);
+  SCI_EN: outb(0xB2, 0x02) (APM_CNT ACPI_ENABLE) + PM1_CNT |= 1 (inw/outw 0x604), как coreboot pm_init.
+  без ACPI_CTRL.ACPI_EN и PMBASE PM-блок в qemu не мапится, а без SCI_EN ядро не считает
+  систему в ACPI mode.
+- FADT (rev 4, 244): smi_cmd=0! (ACPICA: acpi_hw_get_mode при smi_cmd==0 считает, что
+  система УЖЕ в ACPI mode → enable проходит без SMI); PM1a_EVT=0x600, CNT=0x604, TMR=0x608,
+  GPE0=0x620; lengths 4/2/4/16; sci_int=9; flags 0x84A5 (WBINVD|PROC_C1|SLP_BUTTON|RTC_S4|
+  RESET_REG_SUP|USE_PLATFORM_CLOCK); reset_reg GAS: I/O port 0xCF9, 8 бит, value 0x06;
+  x_dsdt/x_firmware_ctrl + X GAS PM-блоков продублированы; iapc_boot_arch 0x0002 (8042).
+- FACS: 64 байта, sig "FACS", version 1 @32.
+- DSDT AML — tools/mkdsdt.py (руками не править, PkgLength включает сам себя!):
+  - Name _S5 Package(4){0,0,0,0} → "ACPI: PM: (supports S0 S5)", poweroff через SLP_TYP=0;
+  - Device PCI0 (PNP0A03, EisaId 41 D0 0A 03, _ADR 0):
+    _CRS = WordBusNumber 0..0xFF + WordIO 0x0D00..0xFFFF + DWordMemory 0x80000000..0xFEBFFFFF
+    (None из них нельзя без EndTag 0x79 0x00 — иначе "failed to parse _CRS method");
+  - Device MRES (PNP0C02, _CRS Memory32Fixed 0xE0000000+0x10000000) → ядро:
+    "ECAM ... reserved as ACPI motherboard resource" и использует MCFG.
+- MCFG: поле сегмента — u16 @52..53, bus start @54, bus end @55 (раньше путали ⇔ ядро
+  видело "bus ff-00" и кривой диапазон ECAM).
+- reboot: outb(0xCF9, 0x06) (SYS_RST|RC) = FADT.reset_value; selftest в конце дергает
+  reboot → qemu с -no-reboot выходит rc 0 (run-qemu: ALLOW_RESET=1; make test грепает PASS).
+- init: монтирует devtmpfs и выливает /dev/kmsg в 0xE9 — весь dmesg видно в make run.
+- не сделано: _PRT (ядро: "ahci ... can't derive routing for PCI INT A / no GSI"),
+  EC/батарея/крышка (нужен EC-драйвер, это уже с железом).
+
 ## QEMU стенд
 
     -machine q35 -bios build/0xboot.rom -debugcon stdio

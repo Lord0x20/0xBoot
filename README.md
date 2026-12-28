@@ -24,5 +24,9 @@
 - [x] e820 из CMOS (Bochs/QEMU раскладка)
 - [x] AHCI: identify + read сектора (qemu, build/disk.img → ide.0)
 - [x] Linux payload: FAT32, bzImage 64-bit boot, initrd, вход 0x10:0x18 — `make run` → "userspace ok"
+- [x] ACPI живьём: FADT/FACS/DSDT, PMBase 0x600 + SCI_EN, PCI0 _CRS (bus/io/mem), ECAM reserved,
+      _S5; ядро: "ACPI: Interpreter enabled", "PM: (supports S0 S5)", root bridge windows
+- [x] reboot: 0xCF9 (FADT.reset_reg) — selftest дергает, qemu выходит по ресету
+- [~] _PRT нет: ядро ругается "PCI INT A: no GSI" (ahci-драйвер ядра всё равно встаёт)
+- [~] EC (батарея/крышка/S3) — отдельный кусок, по-хорошему с железом
 - [~] DRAM init: скан SPD и план есть; регистры MC + training — следующее (3b)
-- [ ] FADT/DSDT + EC (ядро: "ACPI: Unable to enable ACPI" — таблиц мало)

@@ -31,3 +31,17 @@ void pch_hpet_enable(void) {
     volatile u32 *cfg = (volatile u32 *)(unsigned long)(HPET_BASE + 0x10);
     *cfg |= 1u;                 /* HPET main counter enable */
 }
+
+void pch_pm_init(void) {
+    /* PMBASE 0x600 | enable, ACPI_CTRL.ACPI_EN (bit7), SCI = IRQ9 (биты 2:0 = 0) */
+    u32 pm = pci_read32(LPC_DEV, 0, 0x40);
+    pm = (pm & ~0xFF80u) | PCH_PMBASE | 1u;
+    pci_write32(LPC_DEV, 0, 0x40, pm);
+
+    u8 ac = pci_read8(LPC_DEV, 0, 0x44);
+    pci_write8(LPC_DEV, 0, 0x44, (u8)((ac & ~0x07) | 0x80));
+
+    /* SCI_EN: APM_CMD (0xB2) ACPI_ENABLE + прямая запись, как coreboot pm_init */
+    outb(0xB2, 0x02);
+    outw(PCH_PMBASE + 4, (u16)(inw(PCH_PMBASE + 4) | 1));
+}

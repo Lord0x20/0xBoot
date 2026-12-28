@@ -7,7 +7,7 @@ CFLAGS  := -m64 -O2 -Wall -Wextra -ffreestanding -fno-pic -fno-pie \
            -fno-asynchronous-unwind-tables -mcmodel=large
 
 SRCS    := reset start spi log dbg smbus spd dram memtest pch e820 acpi ahci \
-           fat linux linux_enter util selftest
+           fat linux linux_enter reboot util selftest
 OBJS    := $(addprefix build/,$(addsuffix .o,$(SRCS))) build/main.o
 TOBJS   := $(addprefix build-test/,$(addsuffix .o,$(SRCS))) build-test/main.o
 HDRS    := $(wildcard src/*.h)
@@ -58,8 +58,10 @@ build-test/0xboot.rom: build-test/0xboot.bin
 run: build/0xboot.rom $(DISK)
 	tools/run-qemu.sh
 
+# selftest в конце дергает reboot (0xCF9): qemu с -no-reboot выходит с rc 0
 test: build-test/0xboot.rom $(DISK)
-	tools/run-qemu.sh build-test/0xboot.rom
+	ALLOW_RESET=1 tools/run-qemu.sh build-test/0xboot.rom | tee build/test.log
+	@grep -q "selftest PASS" build/test.log || { echo "selftest: нет PASS" >&2; exit 1; }
 
 # initramfs: статический /init без libc, только ioperm + outb в qemu-порты
 build/init: test/init.c
@@ -69,10 +71,10 @@ build/init: test/init.c
 
 build/initrd.img: build/init
 	rm -rf build/initrd
-	mkdir -p build/initrd
+	mkdir -p build/initrd/dev
 	cp build/init build/initrd/init
 	chmod 755 build/initrd/init
-	(cd build/initrd && printf 'init\n' | cpio -o -H newc 2>/dev/null | gzip -9) > $@
+	(cd build/initrd && printf 'dev\ninit\n' | cpio -o -H newc 2>/dev/null | gzip -9) > $@
 
 # диск для AHCI: MBR + FAT32, на нём BZIMAGE и INITRD
 $(DISK): $(KERNEL) build/initrd.img tools/mkdisk.sh

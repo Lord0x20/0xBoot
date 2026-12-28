@@ -15,6 +15,7 @@
 #include "acpi.h"
 #include "ahci.h"
 #include "fat.h"
+#include "reboot.h"
 
 static void ok(int *fails, int cond, const char *what) {
     dbg_puts("  ");
@@ -105,10 +106,12 @@ void selftest(struct smbus *s) {
     u32 hpet_id = *(volatile u32 *)(unsigned long)HPET_BASE;
     ok(&fails, hpet_id != 0 && hpet_id != 0xFFFFFFFFu, "hpet отвечает");
 
-    /* acpi */
+    /* acpi: pm init + таблицы */
+    pch_pm_init();
+    ok(&fails, (inw(PCH_PMBASE + 4) & 1) != 0, "pm: SCI_EN взведён");
     acpi_build();
     int nt = acpi_verify();
-    ok(&fails, nt == 3, "acpi: 3 таблицы, csum ok");
+    ok(&fails, nt == 4, "acpi: 4 таблицы (MADT/MCFG/HPET/FADT), csum, fadt->dsdt/facs");
 
     /* e820: qemu -m 128M, 0x3F1000 — reserved под ACPI-таблицы */
     struct e820_entry map[8];
@@ -145,7 +148,13 @@ void selftest(struct smbus *s) {
     ok(&fails, fat_find(&f, "INITRD", &ic, &isz) == 0 && isz > 0,
        "INITRD найден");
 
-    dbg_puts(fails ? "== selftest FAIL\n" : "== selftest PASS\n");
+    if (fails) {
+        dbg_puts("== selftest FAIL\n");
+        return;
+    }
+    dbg_puts("== selftest PASS\n");
+    dbg_puts("== reboot 0xCF9\n");
+    reboot();                   /* qemu с -no-reboot выйдет; в make test ждём rc 0 */
 }
 
 #endif

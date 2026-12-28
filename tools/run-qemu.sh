@@ -1,6 +1,7 @@
 #!/bin/sh
-# QEMU стенд: q35, 4M образ в топе 4G. 0xE9 -> stdout, 0xF4 -> выход.
+# QEMU стенд: q35, 4M образ в топе 4G. 0xE9 -> stdout, 0xF4 -> выход 33.
 # если есть build/disk.img — вешаем его на AHCI-порт 0 (ide.0).
+# ALLOW_RESET=1: rc 0 (гость сделал сброс, qemu с -no-reboot вышел) тоже ок.
 set -e
 cd "$(dirname "$0")/.."
 
@@ -14,7 +15,7 @@ if [ -f "$DISK" ]; then
 fi
 
 rc=0
-qemu-system-x86_64 \
+timeout "${QEMU_TIMEOUT:-60}" qemu-system-x86_64 \
     -machine q35 \
     -m 128M \
     -bios "$ROM" \
@@ -25,7 +26,11 @@ qemu-system-x86_64 \
     -no-reboot \
     "$@" || rc=$?
 
-if [ "$rc" -ne 33 ]; then
-    echo "qemu: exit $rc" >&2
-    exit 1
+if [ "$rc" -eq 33 ]; then
+    exit 0
 fi
+if [ "$rc" -eq 0 ] && [ "${ALLOW_RESET:-0}" = "1" ]; then
+    exit 0
+fi
+echo "qemu: exit $rc" >&2
+exit 1

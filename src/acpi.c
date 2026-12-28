@@ -1,6 +1,5 @@
-/* ACPI: RSDP + RSDT + XSDT + MADT + MCFG + HPET в фикс. области RAM 0x3F0000.
- * FADT/DSDT — позже (шаг 6); для шага 4 довольно топологии CPU/IOAPIC/PCIe/HPET.
- * структуры — ACPI 6.x, таблицы пишутся байтами (без выравнивания/packed-сюрпризов).
+/* ACPI: RSDP + RSDT + XSDT + MADT + MCFG + HPET + FADT(+FACS, DSDT)
+ * всё в фикс. области RAM 0x3F0000 (e820: reserved).
  */
 #include "acpi.h"
 #include "dbg.h"
@@ -14,6 +13,14 @@
 #define MADT_ADDR  (ACPI_MEM + 0x400)
 #define MCFG_ADDR  (ACPI_MEM + 0x600)
 #define HPET_ADDR  (ACPI_MEM + 0x700)
+#define DSDT_ADDR  (ACPI_MEM + 0x800)
+#define FACS_ADDR  (ACPI_MEM + 0x900)
+#define FADT_ADDR  (ACPI_MEM + 0xA00)
+
+static void put16(u8 *p, u16 v) {
+    p[0] = (u8)v;
+    p[1] = (u8)(v >> 8);
+}
 
 static void put32(u8 *p, u32 v) {
     p[0] = (u8)v;
@@ -112,9 +119,10 @@ static void build_mcfg(void) {
     memset(t, 0, sizeof(t));
     hdr(t, "MCFG", 60, 1);
     put64(t + 44, pch_ecam());          /* allocation entry: base */
-    t[52] = 0;                          /* seg */
-    t[53] = 0;                          /* bus start */
-    t[54] = 0xFF;                       /* bus end */
+    t[52] = 0;                          /* seg lo */
+    t[53] = 0;                          /* seg hi */
+    t[54] = 0;                          /* bus start */
+    t[55] = 0xFF;                       /* bus end */
     fix_csum(t, 60);
     memcpy((void *)(unsigned long)MCFG_ADDR, t, 60);
 }
@@ -126,25 +134,116 @@ static void build_hpet(void) {
     put32(t + 36, *(volatile u32 *)(unsigned long)HPET_BASE);   /* event timer block id */
     t[40] = 0;                          /* GAS: system memory */
     t[41] = 64;                         /* bit width */
-    t[42] = 0;
-    t[43] = 0;
     put64(t + 44, HPET_BASE);
     fix_csum(t, 56);
     memcpy((void *)(unsigned long)HPET_ADDR, t, 56);
+}
+
+/* DSDT (AML сгенерирован tools/mkdsdt.py, см. там ASL-эквивалент):
+ *   Name (_S5, Package (4) { 0,0,0,0 })       — poweroff через PM1_CNT
+ *   Scope (\_SB) {
+ *     Device (PCI0) { _HID PNP0A03, _ADR 0, _CRS: bus 0..ff, io 0xD00..0xffff,
+ *                     mem 0x80000000..0xfebfffff }
+ *     Device (MRES) { _HID PNP0C02, _CRS: Memory32Fixed(0xe0000000, 0x10000000) }
+ *   }                                          — MRES = ECAM reserved
+ */
+static const u8 dsdt_aml[] = {
+    0x08, 0x5F, 0x53, 0x35, 0x5F, 0x12, 0x06, 0x04, 0x00, 0x00, 0x00, 0x00,
+    0x10, 0x42, 0x09, 0x5C, 0x5F, 0x53, 0x42, 0x5F, 0x5B, 0x82, 0x4B, 0x05,
+    0x50, 0x43, 0x49, 0x30, 0x08, 0x5F, 0x48, 0x49, 0x44, 0x0C, 0x41, 0xD0,
+    0x0A, 0x03, 0x08, 0x5F, 0x41, 0x44, 0x52, 0x00, 0x08, 0x5F, 0x43, 0x52,
+    0x53, 0x11, 0x3F, 0x0A, 0x3C, 0x88, 0x0D, 0x00, 0x02, 0x0C, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x01, 0x88, 0x0D, 0x00,
+    0x01, 0x0C, 0x03, 0x00, 0x00, 0x00, 0x0D, 0xFF, 0xFF, 0x00, 0x00, 0x00,
+    0xF3, 0x87, 0x17, 0x00, 0x00, 0x0C, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x80, 0xFF, 0xFF, 0xBF, 0xFE, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0xC0, 0x7E, 0x79, 0x00, 0x5B, 0x82, 0x2C, 0x4D, 0x52, 0x45, 0x53,
+    0x08, 0x5F, 0x48, 0x49, 0x44, 0x0C, 0x41, 0xD0, 0x0C, 0x02, 0x08, 0x5F,
+    0x55, 0x49, 0x44, 0x00, 0x08, 0x5F, 0x43, 0x52, 0x53, 0x11, 0x11, 0x0A,
+    0x0E, 0x86, 0x09, 0x00, 0x01, 0x00, 0x00, 0x00, 0xE0, 0x00, 0x00, 0x00,
+    0x10, 0x79, 0x00,
+};
+
+static void build_dsdt(void) {
+    u8 t[128];
+    u32 len = 36 + (u32)sizeof(dsdt_aml);
+    memset(t, 0, sizeof(t));
+    hdr(t, "DSDT", len, 2);
+    memcpy(t + 36, dsdt_aml, sizeof(dsdt_aml));
+    fix_csum(t, len);
+    memcpy((void *)(unsigned long)DSDT_ADDR, t, len);
+}
+
+static void build_facs(void) {
+    u8 t[64];
+    memset(t, 0, sizeof(t));
+    memcpy(t, "FACS", 4);
+    put32(t + 4, 64);
+    t[32] = 1;                          /* version */
+    memcpy((void *)(unsigned long)FACS_ADDR, t, 64);
+}
+
+/* GAS: space, bit width, bit offset, access width, address */
+static void gas(u8 *p, u8 space, u8 bits, u8 access, u64 addr) {
+    p[0] = space;
+    p[1] = bits;
+    p[2] = 0;
+    p[3] = access;
+    put64(p + 4, addr);
+}
+
+static void build_fadt(void) {
+    u8 t[244];
+    memset(t, 0, sizeof(t));
+    hdr(t, "FACP", 244, 4);
+    put32(t + 36, FACS_ADDR);
+    put32(t + 40, DSDT_ADDR);
+    t[44] = 1;                          /* int_model: multiple APIC */
+    t[45] = 1;                          /* preferred_pm_profile */
+    put16(t + 46, 9);                   /* sci_int */
+    put32(t + 48, 0);                   /* smi_cmd: 0 — SCI_EN уже взведён */
+    put32(t + 56, PCH_PMBASE);          /* pm1a_evt_blk */
+    put32(t + 64, PCH_PMBASE + 4);      /* pm1a_cnt_blk */
+    put32(t + 76, PCH_PMBASE + 8);      /* pm_tmr_blk */
+    put32(t + 80, PCH_PMBASE + 0x20);   /* gpe0_blk */
+    t[88] = 4;                          /* pm1_evt_len */
+    t[89] = 2;                          /* pm1_cnt_len */
+    t[91] = 4;                          /* pm_tmr_len */
+    t[92] = 16;                         /* gpe0_blk_len */
+    put16(t + 96, 0xFFF);               /* p_lvl2_lat: нет C2 */
+    put16(t + 98, 0xFFF);               /* p_lvl3_lat: нет C3 */
+    t[108] = 0x32;                      /* century */
+    put16(t + 109, 0x0002);             /* iapc_boot_arch: 8042 */
+    put32(t + 112, 0x84A5u);            /* flags: WBINVD|C1|SLP_BTN|RTC_S4|RST_REG|PLAT_CLK */
+    t[116] = 1;                         /* reset_reg: system I/O, 8 бит */
+    t[117] = 8;
+    put64(t + 120, 0xCF9);
+    t[128] = 0x06;                      /* reset_value */
+    put64(t + 132, FACS_ADDR);          /* x_firmware_ctrl */
+    put64(t + 140, DSDT_ADDR);          /* x_dsdt */
+    gas(t + 148, 1, 32, 0, PCH_PMBASE);
+    gas(t + 172, 1, 16, 0, PCH_PMBASE + 4);
+    gas(t + 208, 1, 32, 0, PCH_PMBASE + 8);
+    gas(t + 220, 1, 128, 0, PCH_PMBASE + 0x20);
+    fix_csum(t, 244);
+    memcpy((void *)(unsigned long)FADT_ADDR, t, 244);
 }
 
 void acpi_build(void) {
     build_madt();
     build_mcfg();
     build_hpet();
+    build_dsdt();
+    build_facs();
+    build_fadt();
 
-    static const u32 tables[3] = { MADT_ADDR, MCFG_ADDR, HPET_ADDR };
+    static const u32 tables[4] = { MADT_ADDR, MCFG_ADDR, HPET_ADDR, FADT_ADDR };
 
     /* RSDT (v1, 32-битные указатели) */
     u8 r[64];
     memset(r, 0, sizeof(r));
     hdr(r, "RSDT", 36 + sizeof(tables), 1);
-    for (u32 i = 0; i < 3; i++)
+    for (u32 i = 0; i < 4; i++)
         put32(r + 36 + i * 4, tables[i]);
     fix_csum(r, 36 + sizeof(tables));
     memcpy((void *)(unsigned long)RSDT_ADDR, r, 36 + sizeof(tables));
@@ -152,11 +251,11 @@ void acpi_build(void) {
     /* XSDT */
     u8 x[64];
     memset(x, 0, sizeof(x));
-    hdr(x, "XSDT", 36 + 3 * 8, 1);
-    for (u32 i = 0; i < 3; i++)
+    hdr(x, "XSDT", 36 + 4 * 8, 1);
+    for (u32 i = 0; i < 4; i++)
         put64(x + 36 + i * 8, tables[i]);
-    fix_csum(x, 36 + 3 * 8);
-    memcpy((void *)(unsigned long)XSDT_ADDR, x, 36 + 3 * 8);
+    fix_csum(x, 36 + 4 * 8);
+    memcpy((void *)(unsigned long)XSDT_ADDR, x, 36 + 4 * 8);
 
     /* RSDP 2.0 */
     u8 *p = (u8 *)(unsigned long)RSDP_ADDR;
@@ -195,6 +294,7 @@ int acpi_verify(void) {
         return -4;
 
     u32 n = (len - 36) / 8;
+    const u8 *fadt = 0;
     for (u32 i = 0; i < n; i++) {
         u64 ta = get64(x + 36 + i * 8);
         const u8 *t = (const u8 *)(unsigned long)ta;
@@ -203,6 +303,24 @@ int acpi_verify(void) {
             return -5;
         if (get32((const u8 *)(unsigned long)RSDT_ADDR + 36 + i * 4) != (u32)ta)
             return -6;
+        if (t[0] == 'F' && t[1] == 'A' && t[2] == 'C' && t[3] == 'P')
+            fadt = t;
     }
+    if (!fadt)
+        return -7;
+
+    /* FADT -> DSDT, FACS, reset_reg */
+    if (get32(fadt + 40) != DSDT_ADDR || get64(fadt + 140) != DSDT_ADDR)
+        return -8;
+    const u8 *d = (const u8 *)(unsigned long)DSDT_ADDR;
+    if (d[0] != 'D' || d[1] != 'S' || d[2] != 'D' || d[3] != 'T' ||
+        !sum_zero(d, get32(d + 4)))
+        return -9;
+    const u8 *facs = (const u8 *)(unsigned long)get32(fadt + 36);
+    if (facs[0] != 'F' || facs[1] != 'A' || facs[2] != 'C' || facs[3] != 'S')
+        return -10;
+    if (get64(fadt + 120) != 0xCF9 || fadt[128] != 0x06 || get32(fadt + 64) != PCH_PMBASE + 4)
+        return -11;
+
     return (int)n;
 }
