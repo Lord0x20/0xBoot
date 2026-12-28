@@ -5,6 +5,8 @@ typedef unsigned char      u8;
 typedef unsigned short     u16;
 typedef unsigned int       u32;
 typedef unsigned long long u64;
+typedef signed char        s8;
+typedef int                s32;
 
 static inline void outb(u16 port, u8 v) {
     __asm__ volatile ("outb %0, %1" : : "a"(v), "Nd"(port));

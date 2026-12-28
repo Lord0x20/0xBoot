@@ -3,11 +3,13 @@
 set -e
 cd "$(dirname "$0")/.."
 
+ROM=${1:-build/0xboot.rom}
+
 rc=0
 qemu-system-x86_64 \
     -machine q35 \
     -m 128M \
-    -bios build/0xboot.rom \
+    -bios "$ROM" \
     -display none \
     -serial none \
     -debugcon stdio \

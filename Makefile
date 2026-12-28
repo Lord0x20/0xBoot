@@ -6,7 +6,9 @@ CFLAGS  := -m64 -O2 -Wall -Wextra -ffreestanding -fno-pic -fno-pie \
            -fno-stack-protector -fno-builtin -mno-red-zone \
            -fno-asynchronous-unwind-tables -mcmodel=large
 
-OBJS    := build/reset.o build/start.o build/main.o build/spi.o build/log.o build/dbg.o
+SRCS    := reset start spi log dbg smbus spd dram memtest selftest
+OBJS    := $(addprefix build/,$(addsuffix .o,$(SRCS))) build/main.o
+TOBJS   := $(addprefix build-test/,$(addsuffix .o,$(SRCS))) build-test/main.o
 HDRS    := $(wildcard src/*.h)
 
 all: build/0xboot.rom
@@ -30,10 +32,33 @@ build/0xboot.rom: build/0xboot.bin
 	truncate -s 4M $@
 	dd if=$< of=$@ bs=4k seek=1008 conv=notrunc status=none
 
+# --- selftest-сборка: те же исходники + -DSELFTEST (main зовёт selftest) ---
+
+build-test/%.o: src/%.S
+	@mkdir -p build-test
+	$(CC) $(CFLAGS) -DSELFTEST -c $< -o $@
+
+build-test/%.o: src/%.c $(HDRS)
+	@mkdir -p build-test
+	$(CC) $(CFLAGS) -DSELFTEST -c $< -o $@
+
+build-test/0xboot.elf: $(TOBJS) src/link.ld
+	$(LD) -T src/link.ld -nostdlib -o $@ $(TOBJS)
+
+build-test/0xboot.bin: build-test/0xboot.elf
+	$(OBJCOPY) -O binary $< $@
+
+build-test/0xboot.rom: build-test/0xboot.bin
+	truncate -s 4M $@
+	dd if=$< of=$@ bs=4k seek=1008 conv=notrunc status=none
+
 run: build/0xboot.rom
 	tools/run-qemu.sh
 
-clean:
-	rm -rf build
+test: build-test/0xboot.rom
+	tools/run-qemu.sh build-test/0xboot.rom
 
-.PHONY: all run clean
+clean:
+	rm -rf build build-test
+
+.PHONY: all run test clean

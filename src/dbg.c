@@ -1,17 +1,33 @@
 #include "dbg.h"
 
 /* 0xE9 — debugcon QEMU, на железке его нет */
-static void putc_(char c) {
+void dbg_putc(char c) {
     outb(0xE9, (u8)c);
 }
 
 void dbg_puts(const char *s) {
     while (*s)
-        putc_(*s++);
+        dbg_putc(*s++);
 }
 
 void dbg_hex(u32 v) {
     static const char h[] = "0123456789abcdef";
     for (int i = 28; i >= 0; i -= 4)
-        putc_(h[(v >> i) & 0xF]);
+        dbg_putc(h[(v >> i) & 0xF]);
+}
+
+void dbg_dec(u32 v) {
+    char b[10];
+    int i = 0;
+
+    if (!v) {
+        dbg_putc('0');
+        return;
+    }
+    while (v) {
+        b[i++] = (char)('0' + v % 10);
+        v /= 10;
+    }
+    while (i--)
+        dbg_putc(b[i]);
 }

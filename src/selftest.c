@@ -1,0 +1,97 @@
+/* QEMU-селитeст: в q35 EEPROM на 0x50 пустая, поэтому кладём туда
+ * синтетический SPD (4 ГБ SO-DIMM DDR3L-1600 2R x8) и гоняем весь путь:
+ * smbus -> spd_read -> decode -> план -> memtest.
+ * собирается только с -DSELFTEST (make test), в обычную прошивку не входит.
+ */
+#ifdef SELFTEST
+
+#include "selftest.h"
+#include "dbg.h"
+#include "spd.h"
+#include "dram.h"
+#include "memtest.h"
+
+static void ok(int *fails, int cond, const char *what) {
+    dbg_puts("  ");
+    dbg_puts(what);
+    dbg_puts(cond ? ": ok\n" : ": FAIL\n");
+    if (!cond)
+        (*fails)++;
+}
+
+static void build_spd(u8 *s) {
+    for (int i = 0; i < 256; i++)
+        s[i] = 0;
+
+    s[0] = 0x92;
+    s[1] = 0x12;
+    s[2] = 0x0b;                    /* ddr3 */
+    s[3] = 0x03;                    /* so-dimm */
+    s[4] = 0x03;                    /* 2Gb чипы, 8 банков */
+    s[5] = (3 << 3) | 1;            /* row 15, col 10 */
+    s[6] = 0x02;                    /* 1.35V */
+    s[7] = (1 << 3) | 1;            /* 2 ранка, x8 */
+    s[8] = 0x03;                    /* шина 64 */
+    s[10] = 1;
+    s[11] = 8;                      /* MTB 1/8 ns */
+    s[12] = 10;                     /* tCKmin 1.25 ns */
+    s[14] = 0xfc;                   /* CL6..CL11 */
+    s[16] = 110;                    /* tAA 13.75 ns */
+    s[17] = 120;                    /* tWR 15 ns */
+    s[18] = 110;                    /* tRCD */
+    s[19] = 48;                     /* tRRD 6 ns */
+    s[20] = 110;                    /* tRP */
+    s[21] = 0x11;
+    s[22] = 0x18;
+    s[23] = 0x81;                   /* tRAS 35, tRC 48.125 ns */
+    s[24] = 0x20;
+    s[25] = 0x08;                   /* tRFC 260 ns */
+    s[26] = 60;
+    s[27] = 60;                     /* tWTR, tRTP 7.5 ns */
+    s[28] = 0x00;
+    s[29] = 0xf0;                   /* tFAW 30 ns */
+
+    u16 crc = spd_crc16(s, 117);
+    s[126] = (u8)crc;
+    s[127] = (u8)(crc >> 8);
+}
+
+void selftest(struct smbus *s) {
+    u8 spd[256], raw[256];
+    struct dimm d;
+    struct dram_plan p;
+    int fails = 0;
+
+    dbg_puts("== selftest\n");
+
+    ok(&fails, smbus_read_byte(s, 0x60, 0) < 0, "no-dev err");
+
+    build_spd(spd);
+    u32 bad = 0;
+    for (u32 i = 0; i < 256; i++)
+        bad += smbus_write_byte(s, 0x50, (u8)i, spd[i]) != 0;
+    ok(&fails, bad == 0, "spd write");
+
+    bad = spd_read(s, 0x50, raw) != 0;
+    for (u32 i = 0; i < 256 && !bad; i++)
+        bad += raw[i] != spd[i];
+    ok(&fails, bad == 0, "spd read");
+
+    ok(&fails, spd_decode(raw, &d) == 0, "decode");
+    ok(&fails, d.size_mb == 4096, "4096 MB");
+    ok(&fails, d.ranks == 2 && d.width == 8, "2R x8");
+    ok(&fails, d.tck == 320, "tCK 1.25ns");
+    ok(&fails, d.taa == 3520, "tAA 13.75ns");
+
+    dram_plan_get(&d, &p);
+    ok(&fails, p.mts == 1600 && p.cl == 11, "plan 1600 cl11");
+
+    raw[5] ^= 0x01;
+    ok(&fails, spd_decode(raw, &d) == -2, "crc ловит битфлип");
+
+    ok(&fails, memtest(0x400000, 0x100000) == 0, "memtest 1M");
+
+    dbg_puts(fails ? "== selftest FAIL\n" : "== selftest PASS\n");
+}
+
+#endif

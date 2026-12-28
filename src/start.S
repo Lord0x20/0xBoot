@@ -38,7 +38,7 @@ _start32:
     movw %ax, %gs
 
     movl %cr4, %eax
-    orl $0x20, %eax             /* PAE */
+    orl $0x620, %eax            /* PAE + OSFXSR + OSXMMEXCPT: gcc шлёт SSE */
     movl %eax, %cr4
 
     movl $pt_pml4, %eax
