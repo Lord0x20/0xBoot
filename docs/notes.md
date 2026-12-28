@@ -76,6 +76,25 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
 - coreboot native raminit (для Ivy Bridge): raminit_native.c ~753 строки + raminit_common.c ~3008 —
   порт отдельным куском, с нуля слепо не пишем. альтернатива — MRC блоб, решим с платой.
 
+## PCH / ACPI / e820 / AHCI
+
+- PCH: RCBA = LPC 0:31.0 cfg 0xF0 & 0xFFFFC000; ECAM: 0:0.0 cfg 0x60 (PCIEXBAR, 64-бит)
+  = 0xE0000000 | 1 (как coreboot на ivy bridge); HPET: RCBA+0x3404 bit7=enable + base 0xFED00000,
+  счётчик: HPET+0x10 bit0. SATA mode: 0:31.2 cfg 0x90 = 0x0060 (AHCI, coreboot sata_enable).
+- ACPI в RAM 0x3F0000: RSDP(0x3F0000) RSDT(0x3F0100) XSDT(0x3F0200) MADT(0x3F0400)
+  MCFG(0x3F0600) HPET(0x3F0700). MADT rev4: CPU LAPIC (0..cpu_count-1), IOAPIC 0xFEC00000,
+  irq0->gsi2. MCFG base = ECAM. HPET id = read32(0xFED00000). проверка: csum всех таблиц,
+  RSDT и XSDT указывают на одно.
+- e820: CMOS как Bochs/QEMU (0x30/31 KB выше 1M, 0x34/35 64K-блоки 16M..4G, 0x5b..5d выше 4G);
+  0..0x9FC00 usable, 0x9FC00..1M reserved, 1M..top usable. на X230 это заполнит raminit.
+- AHCI: 0:31.2, BAR5→0xF0000000 (если 0), mem+busmaster; GHC.AE; порт с PxSSTS.DET==3;
+  scratch: CLB 0x3E0000, FIS 0x3E0400, CT 0x3E0500; PRDT по CT+0x80; заголовок: (1<<16)|5,
+  W(bit6)=1 только для записи на диск; FIS: 0x27, 0x80, cmd, lba в 4-6/8-10, dev 0x40, count 12-13;
+  IDENTIFY 0xEC (модель — 20 байт с 54, пары байт перевёрнуты; LBA48 — слова 100..103),
+  READ DMA EXT 0x25. ждём IS.DHRS, статус = FIS[0x42] (RDY, не ERR/DF/BSY).
+- тестовый диск: build/disk.img (8M, в секторе 0 "0xBoot disk test sector"), вешается
+  на ide-hd,bus=ide.0 (AHCI-порт 0).
+
 ## QEMU стенд
 
     -machine q35 -bios build/0xboot.rom -debugcon stdio

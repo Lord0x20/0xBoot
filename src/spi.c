@@ -4,11 +4,10 @@
  */
 #include "spi.h"
 #include "pci.h"
+#include "pch.h"
 
 #define LPC_DEV     31
-#define LPC_RCBA    0xF0
 #define LPC_BCNT    0xDC
-#define RCBA_MASK   0xFFFFC000u
 #define SPIBAR_OFF  0x3800
 #define BCNT_BIOSWE 0x01
 #define BCNT_BLE    0x02
@@ -141,12 +140,11 @@ int spi_erase_4k(struct spi *s, u32 addr) {
 }
 
 int spi_init(struct spi *s) {
-    u32 rcba = pci_read32(LPC_DEV, 0, LPC_RCBA);
-    u32 base = rcba & RCBA_MASK;
+    u32 base = pch_rcba();
 
     s->bar = 0;
     s->size = 0;
-    if (!base || base == RCBA_MASK)
+    if (!base || base == 0xFFFFC000u)
         return -1;
 
     s->bar = (volatile u8 *)(unsigned long)(base + SPIBAR_OFF);

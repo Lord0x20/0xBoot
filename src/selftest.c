@@ -10,6 +10,10 @@
 #include "spd.h"
 #include "dram.h"
 #include "memtest.h"
+#include "pch.h"
+#include "e820.h"
+#include "acpi.h"
+#include "ahci.h"
 
 static void ok(int *fails, int cond, const char *what) {
     dbg_puts("  ");
@@ -90,6 +94,37 @@ void selftest(struct smbus *s) {
     ok(&fails, spd_decode(raw, &d) == -2, "crc ловит битфлип");
 
     ok(&fails, memtest(0x400000, 0x100000) == 0, "memtest 1M");
+
+    /* pch: ecam + hpet */
+    ok(&fails, pch_ecam() == 0xE0000000ull, "ecam 0xE0000000");
+    u32 ecam_vd = *(volatile u32 *)(unsigned long)(0xE0000000u + (31u << 15) + (2u << 12));
+    ok(&fails, (ecam_vd & 0xFFFF) == 0x8086, "ecam видит ahci (8086)");
+
+    pch_hpet_enable();
+    u32 hpet_id = *(volatile u32 *)(unsigned long)HPET_BASE;
+    ok(&fails, hpet_id != 0 && hpet_id != 0xFFFFFFFFu, "hpet отвечает");
+
+    /* acpi */
+    acpi_build();
+    int nt = acpi_verify();
+    ok(&fails, nt == 3, "acpi: 3 таблицы, csum ok");
+
+    /* e820: qemu -m 128M */
+    struct e820_entry map[8];
+    u32 ne = e820_build(map, 8);
+    ok(&fails, ne == 3 && map[2].type == E820_USABLE &&
+               map[2].base == 0x100000 && map[2].len == 0x7F00000ull,
+       "e820: 1M..128M usable");
+
+    /* ahci: диск на ide.0 из build/disk.img */
+    struct ahci a;
+    u8 id[512], sec[512];
+    ok(&fails, ahci_init(&a) == 0 && a.port != 0xFF, "ahci: порт с диском");
+    ok(&fails, ahci_identify(&a, id) == 0, "ahci: identify");
+    ok(&fails, ahci_read(&a, 0, 1, sec) == 0, "ahci: read lba0");
+    ok(&fails, sec[0] == '0' && sec[1] == 'x' && sec[2] == 'B' &&
+               sec[3] == 'o' && sec[4] == 'o' && sec[5] == 't',
+       "sector0 = 0xBoot");
 
     dbg_puts(fails ? "== selftest FAIL\n" : "== selftest PASS\n");
 }

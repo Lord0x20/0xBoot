@@ -16,6 +16,12 @@ void dbg_hex(u32 v) {
         dbg_putc(h[(v >> i) & 0xF]);
 }
 
+void dbg_hex64(u64 v) {
+    if (v >> 32)
+        dbg_hex((u32)(v >> 32));
+    dbg_hex((u32)v);
+}
+
 void dbg_dec(u32 v) {
     char b[10];
     int i = 0;

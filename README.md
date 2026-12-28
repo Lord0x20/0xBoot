@@ -19,6 +19,9 @@
 - [~] железо: SPI, breadcrumbs — ждёт X230 + CH341A, не проверено
 - [x] SMBus (ICH9 byte-data), DDR3 SPD-декодер, план частота/CL — `make test`
 - [x] memtest (qemu, 4M..5M)
+- [x] PCH: RCBA, ECAM 0xE0000000, HPET; SATA mode AHCI
+- [x] ACPI: RSDP/RSDT/XSDT/MADT/MCFG/HPET + проверка checksum — `make test`
+- [x] e820 из CMOS (Bochs/QEMU раскладка)
+- [x] AHCI: identify + read сектора (qemu, build/disk.img → ide.0)
 - [~] DRAM init: скан SPD и план есть; регистры MC + training — следующее (3b)
-- [ ] AHCI + ACPI
 - [ ] Linux payload
