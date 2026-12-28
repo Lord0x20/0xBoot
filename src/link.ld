@@ -21,6 +21,10 @@ SECTIONS
 
     .data : { *(.data .data.*) }
 
+    /* до DRAM init никаких глобалов: .data/.bss лежат в ROM-маппинге */
+    .bss : { *(.bss .bss.*) *(COMMON) }
+    ASSERT(SIZEOF(.bss) == 0, "глобалы нельзя: только стек и локальные")
+
     /* GDT в фиксированной точке окна: из real mode её видно только
      * через CS (base 0xFFFF0000) + 16-битный offset. */
     . = 0xFFFFE000;

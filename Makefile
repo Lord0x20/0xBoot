@@ -6,7 +6,8 @@ CFLAGS  := -m64 -O2 -Wall -Wextra -ffreestanding -fno-pic -fno-pie \
            -fno-stack-protector -fno-builtin -mno-red-zone \
            -fno-asynchronous-unwind-tables -mcmodel=large
 
-OBJS    := build/reset.o build/start.o build/main.o
+OBJS    := build/reset.o build/start.o build/main.o build/spi.o build/log.o build/dbg.o
+HDRS    := $(wildcard src/*.h)
 
 all: build/0xboot.rom
 
@@ -14,7 +15,7 @@ build/%.o: src/%.S
 	@mkdir -p build
 	$(CC) $(CFLAGS) -c $< -o $@
 
-build/%.o: src/%.c src/io.h
+build/%.o: src/%.c $(HDRS)
 	@mkdir -p build
 	$(CC) $(CFLAGS) -c $< -o $@
 
