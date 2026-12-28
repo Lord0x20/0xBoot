@@ -7,10 +7,11 @@ CFLAGS  := -m64 -O2 -Wall -Wextra -ffreestanding -fno-pic -fno-pie \
            -fno-asynchronous-unwind-tables -mcmodel=large
 
 SRCS    := reset start spi log dbg smbus spd dram memtest pch e820 acpi ahci \
-           util selftest
+           fat linux linux_enter util selftest
 OBJS    := $(addprefix build/,$(addsuffix .o,$(SRCS))) build/main.o
 TOBJS   := $(addprefix build-test/,$(addsuffix .o,$(SRCS))) build-test/main.o
 HDRS    := $(wildcard src/*.h)
+KERNEL  ?= /boot/vmlinuz-linux
 DISK    := build/disk.img
 
 all: build/0xboot.rom
@@ -60,11 +61,22 @@ run: build/0xboot.rom $(DISK)
 test: build-test/0xboot.rom $(DISK)
 	tools/run-qemu.sh build-test/0xboot.rom
 
-# 8M тестовый диск для AHCI: в секторе 0 — метка
-$(DISK):
+# initramfs: статический /init без libc, только ioperm + outb в qemu-порты
+build/init: test/init.c
 	@mkdir -p build
-	truncate -s 8M $@
-	printf '0xBoot disk test sector\n' | dd of=$@ bs=1 conv=notrunc status=none
+	$(CC) -Os -static -nostdlib -no-pie -ffreestanding -fno-stack-protector \
+	    -fno-asynchronous-unwind-tables -Wl,-e,_start -o $@ $<
+
+build/initrd.img: build/init
+	rm -rf build/initrd
+	mkdir -p build/initrd
+	cp build/init build/initrd/init
+	chmod 755 build/initrd/init
+	(cd build/initrd && printf 'init\n' | cpio -o -H newc 2>/dev/null | gzip -9) > $@
+
+# диск для AHCI: MBR + FAT32, на нём BZIMAGE и INITRD
+$(DISK): $(KERNEL) build/initrd.img tools/mkdisk.sh
+	tools/mkdisk.sh $(KERNEL) build/initrd.img $@
 
 clean:
 	rm -rf build build-test

@@ -48,8 +48,12 @@ u32 e820_build(struct e820_entry *m, u32 max) {
 
     n = add(m, n, max, 0, 0x9FC00, E820_USABLE);
     n = add(m, n, max, 0x9FC00, 0x100000 - 0x9FC00, E820_RESERVED);
-    if (top > 0x100000)
-        n = add(m, n, max, 0x100000, (u64)top - 0x100000, E820_USABLE);
+    if (top > 0x100000) {
+        /* 0x3F0000 — наши ACPI-таблицы, отдаём ядру как reserved */
+        n = add(m, n, max, 0x100000, 0x3F0000 - 0x100000, E820_USABLE);
+        n = add(m, n, max, 0x3F0000, 0x1000, E820_RESERVED);
+        n = add(m, n, max, 0x3F1000, (u64)top - 0x3F1000, E820_USABLE);
+    }
     if (above)
         n = add(m, n, max, 0x100000000ull, above, E820_USABLE);
     return n;

@@ -23,5 +23,6 @@
 - [x] ACPI: RSDP/RSDT/XSDT/MADT/MCFG/HPET + проверка checksum — `make test`
 - [x] e820 из CMOS (Bochs/QEMU раскладка)
 - [x] AHCI: identify + read сектора (qemu, build/disk.img → ide.0)
+- [x] Linux payload: FAT32, bzImage 64-bit boot, initrd, вход 0x10:0x18 — `make run` → "userspace ok"
 - [~] DRAM init: скан SPD и план есть; регистры MC + training — следующее (3b)
-- [ ] Linux payload
+- [ ] FADT/DSDT + EC (ядро: "ACPI: Unable to enable ACPI" — таблиц мало)

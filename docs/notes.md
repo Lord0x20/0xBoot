@@ -95,6 +95,32 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
 - тестовый диск: build/disk.img (8M, в секторе 0 "0xBoot disk test sector"), вешается
   на ide-hd,bus=ide.0 (AHCI-порт 0).
 
+## Linux payload (шаг 5)
+
+- диск: tools/mkdisk.sh -> 64M: MBR (раздел 1 type 0x0C, LBA 2048) + FAT32 (63M, -s 8 = 4K кластер),
+  файлы BZIMAGE (= $(KERNEL), /boot/vmlinuz-linux) и INITRD (build/initrd.img).
+- initramfs: test/init.c -> build/init (static, -nostdlib, ~9K); cpio newc + gzip,
+  внутри только /init. init: syscall 173 (ioperm) на 0xE9/0xF4, outb "userspace ok", outb(0xF4,0x10) -> qemu exit 33.
+- fat.c: MBR 0x1BE (+8 lba, +4 type 0x0B/0x0C); BPB: 0x0B bps, 0x0D spc, 0x0E reserved,
+  0x10 nfats, 0x24 fat_sz32, 0x2C root_cluster, 0x52 "FAT32"; запись каталога 32Б:
+  name[11], attr (0x0F LFN, 0x10 dir), cluster hi 0x14, lo 0x1A, size 0x1C.
+  цепочка через FAT (кэш 1 сектор = 128 записей), чтение пачками до 64K.
+- linux.c (64-bit boot protocol из Documentation/arch/x86/boot.rst):
+  - bzImage: HdrS @0x202, boot_flag @0x1FE, setup_sects @0x1F1, xloadflags @0x236 (bit0 = 64-bit entry),
+    pref_address @0x258 (u64), init_size @0x260; kernel part = (setup_sects+1)*512.
+    наш vmlinuz: setup_sects 39, init_size 0x4674000, pref_address 0x1000000 -> entry 0x1000200.
+  - boot_params @0x10000 (zero page 4K): hdr копия из образа (0x1F1 .. 0x202+[0x201]),
+    type_of_loader 0xFF @0x210, code32_start @0x214 = load, ramdisk_image @0x218,
+    ramdisk_size @0x21C, cmd_line_ptr @0x228, acpi_rsdp_addr @0x070 = 0x3F0000,
+    e820_entries @0x1E8, e820_table @0x2D0 (20Б: addr,size,type).
+  - cmdline @0x20000: console=uart8250,io,0x3F8,115200n8 earlycon=uart8250,io,0x3F8,115200n8 nokaslr.
+  - initrd в конец RAM: (ram_top - isz) & ~0xFFF (не пересекается с окном [load, load+init_size)).
+  - вход: linux_enter.S (rdi=entry, rsi=boot_params, rdx=gdtr): cli, lgdt c GDT
+    (0x10 code64, 0x18 data), lretq в 0x10, сегменты 0x18, jmp *rdi.
+- e820: 0x3F0000..0x3F0FFF (ACPI-таблицы) отдаём как reserved.
+- qemu: -serial file:build/serial.log. ядро видит acpi_rsdp_addr, но пишет
+  "ACPI: Unable to enable ACPI": нет FADT/DSDT — это шаг 6.
+
 ## QEMU стенд
 
     -machine q35 -bios build/0xboot.rom -debugcon stdio

@@ -9,6 +9,7 @@
 #include "e820.h"
 #include "acpi.h"
 #include "ahci.h"
+#include "linux.h"
 #ifdef SELFTEST
 #include "selftest.h"
 #endif
@@ -33,24 +34,23 @@ static u32 id_word(const u8 *id, u32 w) {
     return (u32)id[w * 2] | ((u32)id[w * 2 + 1] << 8);
 }
 
-static void ahci_report(void) {
-    struct ahci a;
+static int ahci_report(struct ahci *a) {
     u8 id[512];
-    u8 sec[512];
 
-    if (ahci_init(&a)) {
+    if (ahci_init(a)) {
         dbg_puts("ahci: none\n");
-        return;
+        return -1;
     }
     dbg_puts("ahci: pi=");
-    dbg_hex(a.pi);
+    dbg_hex(a->pi);
     dbg_puts(" port=");
-    dbg_dec(a.port == 0xFF ? 99 : a.port);
+    dbg_dec(a->port == 0xFF ? 99 : a->port);
     dbg_puts("\n");
 
-    if (a.port == 0xFF)
-        return;
-    if (ahci_identify(&a, id) == 0) {
+    if (a->port == 0xFF)
+        return -1;
+
+    if (ahci_identify(a, id) == 0) {
         dbg_puts("ahci: model '");
         put_id_str(id, 54, 20);
         dbg_puts("', ");
@@ -63,15 +63,7 @@ static void ahci_report(void) {
     } else {
         dbg_puts("ahci: identify failed\n");
     }
-
-    if (ahci_read(&a, 0, 1, sec) == 0) {
-        dbg_puts("ahci: sector0: ");
-        for (u32 i = 0; i < 32 && sec[i]; i++)
-            dbg_putc(sec[i] >= 0x20 && sec[i] < 0x7f ? (char)sec[i] : '.');
-        dbg_puts("\n");
-    } else {
-        dbg_puts("ahci: read failed\n");
-    }
+    return 0;
 }
 #endif
 
@@ -119,7 +111,11 @@ void main(void) {
     u32 ne = e820_build(map, 8);
     e820_print(map, ne);
 
-    ahci_report();
+    struct ahci a;
+    if (ahci_report(&a) == 0) {
+        /* при удаче не возвращается: прыжок в ядро */
+        linux_boot(&a, map, ne, e820_ram_top());
+    }
 
     if (memtest(0x400000, 0x100000) == 0)
         dbg_puts("memtest ok (4M..5M)\n");

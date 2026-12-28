@@ -8,7 +8,7 @@
 #include "util.h"
 
 #define ACPI_MEM   0x3F0000ul
-#define RSDP_ADDR  (ACPI_MEM + 0x000)
+#define RSDP_ADDR  ACPI_RSDP
 #define RSDT_ADDR  (ACPI_MEM + 0x100)
 #define XSDT_ADDR  (ACPI_MEM + 0x200)
 #define MADT_ADDR  (ACPI_MEM + 0x400)

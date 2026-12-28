@@ -19,7 +19,7 @@ qemu-system-x86_64 \
     -m 128M \
     -bios "$ROM" \
     -display none \
-    -serial none \
+    -serial file:build/serial.log \
     -debugcon stdio \
     -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
     -no-reboot \

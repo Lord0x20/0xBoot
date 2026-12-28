@@ -14,6 +14,7 @@
 #include "e820.h"
 #include "acpi.h"
 #include "ahci.h"
+#include "fat.h"
 
 static void ok(int *fails, int cond, const char *what) {
     dbg_puts("  ");
@@ -109,22 +110,40 @@ void selftest(struct smbus *s) {
     int nt = acpi_verify();
     ok(&fails, nt == 3, "acpi: 3 таблицы, csum ok");
 
-    /* e820: qemu -m 128M */
+    /* e820: qemu -m 128M, 0x3F1000 — reserved под ACPI-таблицы */
     struct e820_entry map[8];
     u32 ne = e820_build(map, 8);
-    ok(&fails, ne == 3 && map[2].type == E820_USABLE &&
-               map[2].base == 0x100000 && map[2].len == 0x7F00000ull,
-       "e820: 1M..128M usable");
+    ok(&fails, ne == 5 &&
+               map[2].type == E820_USABLE && map[2].base == 0x100000 &&
+               map[2].len == 0x2F0000 &&
+               map[3].type == E820_RESERVED && map[3].base == 0x3F0000 &&
+               map[4].type == E820_USABLE && map[4].base == 0x3F1000 &&
+               map[4].base + map[4].len == e820_ram_top(),
+       "e820: 5 записей, ACPI reserved");
 
-    /* ahci: диск на ide.0 из build/disk.img */
+    /* ahci: диск из build/disk.img */
     struct ahci a;
-    u8 id[512], sec[512];
+    u8 id[512];
     ok(&fails, ahci_init(&a) == 0 && a.port != 0xFF, "ahci: порт с диском");
     ok(&fails, ahci_identify(&a, id) == 0, "ahci: identify");
-    ok(&fails, ahci_read(&a, 0, 1, sec) == 0, "ahci: read lba0");
-    ok(&fails, sec[0] == '0' && sec[1] == 'x' && sec[2] == 'B' &&
-               sec[3] == 'o' && sec[4] == 'o' && sec[5] == 't',
-       "sector0 = 0xBoot");
+
+    /* fat32: MBR + файлы */
+    struct fat f;
+    u32 kc, ksz, ic, isz;
+    ok(&fails, fat_init(&f, &a) == 0, "fat32 init");
+    ok(&fails, fat_find(&f, "BZIMAGE", &kc, &ksz) == 0 && ksz > (1u << 20),
+       "BZIMAGE найден");
+    u8 hb[0x300];
+    ok(&fails, fat_read(&f, kc, 0, hb, sizeof(hb)) == 0 &&
+               hb[0x202] == 'H' && hb[0x203] == 'd' &&
+               hb[0x204] == 'r' && hb[0x205] == 'S',
+       "bzImage HdrS");
+    ok(&fails, (hb[0x236] & 1) != 0, "xloadflags: 64-bit entry");
+    u8 tail[16];
+    ok(&fails, fat_read(&f, kc, ksz - 16, tail, 16) == 0,
+       "bzImage хвост (обход цепочки)");
+    ok(&fails, fat_find(&f, "INITRD", &ic, &isz) == 0 && isz > 0,
+       "INITRD найден");
 
     dbg_puts(fails ? "== selftest FAIL\n" : "== selftest PASS\n");
 }
