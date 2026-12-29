@@ -18,6 +18,7 @@
 #include "fat.h"
 #include "reboot.h"
 #include "util.h"
+#include "raminit_calc.h"
 #include "spd_vec.h"        /* build/spd_vec.h: векторы из test/spd (hex) */
 
 static void ok(int *fails, int cond, const char *what) {
@@ -90,6 +91,41 @@ void selftest(struct smbus *s) {
     memcpy(raw, spd_4gb_2r, 256);
     raw[5] ^= 0x01;
     ok(&fails, spd_decode(raw, &d) == -2, "crc ловит битфлип");
+
+    /* регистровая модель таймингов MC: 8GB 2R -> регистры == лог coreboot 4.0-6522 */
+    {
+        struct dimm dv = {0};
+        struct ram_calc rc = {0};
+        int okc = spd_decode(spd_8gb_2r, &dv) == 0;
+        if (okc) {
+            struct dram_plan pv;
+            dram_plan_get(&dv, &pv);
+            ram_calc_init(&rc, &dv, 1, ram_tck_for_mts(pv.mts));
+            okc = ram_calc_timings(&rc) == 0;
+        }
+        ok(&fails, okc &&
+                   rc.cas == 11 && rc.cwl == 8 &&
+                   rc.trcd == 11 && rc.trp == 11 && rc.tras == 28 && rc.twr == 12 &&
+                   rc.tfaw == 24 && rc.trrd == 5 && rc.trtp == 6 && rc.twtr == 6 &&
+                   rc.trfc == 208 &&
+                   rc.reg_dbp == 0x001C8BBBu && rc.reg_rap == 0xCC186465u &&
+                   rc.reg_rftp == 0x6CD01860u && rc.reg_srftp == 0x41F88200u,
+           "ramcalc 8GB: циклы + regs == лог 4.0-6522");
+    }
+    {
+        struct dimm dv = {0};
+        struct ram_calc rc = {0};
+        int okc = spd_decode(spd_4gb_2r, &dv) == 0;
+        if (okc) {
+            struct dram_plan pv;
+            dram_plan_get(&dv, &pv);
+            ram_calc_init(&rc, &dv, 1, ram_tck_for_mts(pv.mts));
+            okc = ram_calc_timings(&rc) == 0;
+        }
+        ok(&fails, okc && rc.trfc == 128 && rc.reg_rftp == 0x6C801860u &&
+                   rc.reg_dbp == 0x001C8BBBu,
+           "ramcalc 4GB: tRFC 128 + rftp");
+    }
 
     ok(&fails, memtest(0x400000, 0x100000) == 0, "memtest 1M");
 

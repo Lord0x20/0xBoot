@@ -37,3 +37,5 @@
 - [x] поддержка железа, шаг 1/7: разрез core/board (board/q35 + board/x230, BOARD=)
 - [x] поддержка железа, шаг 2/7: SPD-векторы X230 из логов coreboot, сверка декодера
       с coreboot ddr3.c, selftest на векторах (4GB/8GB 2R, 4GB 1R)
+- [x] поддержка железа, шаг 3/7: регистровая модель таймингов MC (raminit_calc):
+      циклы + DBP/RAP/OTHP/DTP/RFTP/SRFT == логи coreboot X230 — `make check`

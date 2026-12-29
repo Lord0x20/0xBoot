@@ -13,8 +13,8 @@ else
 OUT     := build-$(BOARD)
 endif
 
-SRCS    := reset start spi log dbg smbus spd dram memtest pch e820 acpi ahci \
-           fat linux linux_enter reboot util selftest
+SRCS    := reset start spi log dbg smbus spd dram memtest raminit_calc pch e820 \
+           acpi ahci fat linux linux_enter reboot util selftest
 OBJS    := $(addprefix $(OUT)/,$(addsuffix .o,$(SRCS))) $(OUT)/board.o $(OUT)/main.o
 TOBJS   := $(addprefix build-test/,$(addsuffix .o,$(SRCS))) build-test/board.o build-test/main.o
 HDRS    := $(wildcard src/*.h)

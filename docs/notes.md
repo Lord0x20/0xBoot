@@ -121,6 +121,35 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
 - qemu: -serial file:build/serial.log. ядро видит acpi_rsdp_addr, но пишет
   "ACPI: Unable to enable ACPI": нет FADT/DSDT — это шаг 6.
 
+## Регистровая модель таймингов MC (шаг 3 поддержки железа)
+
+`src/raminit_calc.c/.h` — чистая математика из coreboot (GPL-2.0-only, шапка со ссылками):
+`raminit_native.c` (normalize_tclk, get_FRQ/get_*, dram_timing/find_cas_tck),
+`raminit_tables.c` (frq_refi/xs/mod/wlo/cke/xpdll/xp/aonpd: [0]=133МГц FRQ3..10, [1]=100МГц FRQ7..12),
+`raminit_common.h/.c` (union tc_*_reg, dram_timing_regs). без MCHBAR — только значения.
+
+- normalize_tck: tCK <= стандарта → берём стандарт сверху + base_freq (цепочка 1200/1100/1066/
+  1000/933/900/800/700/666/533/400; tCK 320 → 800@133).
+- CAS = ceil(tAA/tCK), ищем бит в cas_supported (CL4=bit0); не нашли → tCK++ и заново
+  (как find_cas_tck; поэтому "нет CAS" = только пустой cas_supported).
+- FRQ = clamp(256000/(tCK*base)): ivy133 3..10, ivy100 7..12, sandy133 3..8.
+- циклы: DIV_ROUND_UP(SPD_тайминг, tCK); CWL по таблице get_cwl(tCK); tREFIx9 =
+  min(tREFI*89/10, (70000<<8)/tCK)/1024.
+- регистры: DBP(tRCD,tRP,tAA=CAS,tCWL,tRAS), RAP(tRRD,tRTP,tCKE,tWTR,tFAW,tWR,tCMD=3),
+  OTHP(tXPDLL=min31,tXP=min7,tAONPD,tCPDED=1,tPRPDEN=1), DTP(overclock флаги),
+  RFTP(tREFI,tRFC,tREFIx9), SRFTP(tXSDLL=512,tXSOffset,tZQOPER=512-tXSOffset,tMOD-8).
+
+эталоны (логи coreboot X230):
+- 8GB 2R (board-status 4.0-6522): [4000]=1c8bbb, [4004]=cc186465, [4298]=6cd01860,
+  [42a4]=41f88200 — совпали 1-в-1. [400c]=a08b4 в логе отличается: 2014-й код ставил
+  tCPDED/tPRPDEN=0 и odt_delay=2; современный OTHP для этого набора = 0x58b4.
+- 4GB 2R (sugarlabs 4.0-6558): tRFC 128 => rftp 0x6c801860 (циклы из "Selected ..." совпали).
+- "Selected DRAM frequency: 800 MHz" в логе = DDR3-1600 (800 МГц такт, tCK 320).
+
+тесты: `tools/test_ramcalc.py` (host: gcc harness_ramcalc.c + src/raminit_calc.c;
+8GB/4GB golden, ветка base100 FRQ10, откат на медленную частоту, bad freq, пустой cas)
++ те же проверки в селитeсте прошивки на векторах.
+
 ## SPD-векторы X230 (шаг 2 поддержки железа)
 
 - `test/spd/*.hex` (256Б), собраны `tools/mkvectors.py`:
