@@ -31,6 +31,9 @@ struct ivb_mem {
 void e820_ivb_layout(u64 total_mb, struct ivb_mem *mm);
 u32  e820_ivb(struct e820_entry *m, u32 max, u64 total_mb);
 
+/* конец последней usable-области ниже 4G (main: куда класть initrd) */
+u32 e820_top_low(const struct e820_entry *m, u32 n);
+
 void e820_print(const struct e820_entry *m, u32 n);
 
 #endif

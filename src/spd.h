@@ -18,7 +18,7 @@ struct dimm {
 };
 
 u16 spd_crc16(const u8 *p, u32 n);
-int spd_read(struct smbus *s, u8 addr, u8 *buf);
-int spd_decode(const u8 *spd, struct dimm *d);   /* 0 ok, -1 не ddr3, -2 crc */
+int spd_read(struct smbus *s, u8 addr, u8 *buf, u32 len);
+int spd_decode(const u8 *spd, struct dimm *d);   /* 0 ok, -1 не ddr3, -2 crc, -3 пустой MTB */
 
 #endif

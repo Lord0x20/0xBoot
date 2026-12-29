@@ -6,6 +6,7 @@
  */
 #include "raminit_calc.h"
 
+#define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 #define DIV_ROUND_UP(n, d) (((n) + (d) - 1) / (d))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
@@ -89,22 +90,26 @@ static u8 get_cwl(u32 tck) {
 
 /* coreboot normalize_tclk: подтянуть такт к ближайшей стандартной частоте сверху
  * и выбрать опору MPLL. поддержку 100 МГц считаем всегда есть (на наших платах — да). */
-static int normalize_tck(struct ram_calc *c) {
-    u32 t = c->tck;
+static const struct {
+    u16 tck;
+    u8 base;
+} mpll[] = {
+    { TCK_1200MHZ, 133 }, { TCK_1100MHZ, 100 }, { TCK_1066MHZ, 133 },
+    { TCK_1000MHZ, 100 }, { TCK_933MHZ, 133 },  { TCK_900MHZ, 100 },
+    { TCK_800MHZ, 133 },  { TCK_700MHZ, 100 },  { TCK_666MHZ, 133 },
+    { TCK_533MHZ, 133 },  { TCK_400MHZ, 133 },
+};
 
-    if (t <= TCK_1200MHZ) { c->tck = TCK_1200MHZ; c->base_freq = 133; }
-    else if (t <= TCK_1100MHZ) { c->tck = TCK_1100MHZ; c->base_freq = 100; }
-    else if (t <= TCK_1066MHZ) { c->tck = TCK_1066MHZ; c->base_freq = 133; }
-    else if (t <= TCK_1000MHZ) { c->tck = TCK_1000MHZ; c->base_freq = 100; }
-    else if (t <= TCK_933MHZ) { c->tck = TCK_933MHZ; c->base_freq = 133; }
-    else if (t <= TCK_900MHZ) { c->tck = TCK_900MHZ; c->base_freq = 100; }
-    else if (t <= TCK_800MHZ) { c->tck = TCK_800MHZ; c->base_freq = 133; }
-    else if (t <= TCK_700MHZ) { c->tck = TCK_700MHZ; c->base_freq = 100; }
-    else if (t <= TCK_666MHZ) { c->tck = TCK_666MHZ; c->base_freq = 133; }
-    else if (t <= TCK_533MHZ) { c->tck = TCK_533MHZ; c->base_freq = 133; }
-    else if (t <= TCK_400MHZ) { c->tck = TCK_400MHZ; c->base_freq = 133; }
-    else { c->tck = 0; return -1; }
-    return 0;
+static int normalize_tck(struct ram_calc *c) {
+    for (u32 i = 0; i < ARRAY_SIZE(mpll); i++) {
+        if (c->tck <= mpll[i].tck) {
+            c->tck = mpll[i].tck;
+            c->base_freq = mpll[i].base;
+            return 0;
+        }
+    }
+    c->tck = 0;
+    return -1;
 }
 
 static int get_frq(struct ram_calc *c) {

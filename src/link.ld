@@ -2,9 +2,10 @@
  * 4 МБ образ = верхний BIOS-чип, мапится в 0xFFC00000..0xFFFFFFFF.
  *
  * Раскладка:
- *   0xFFC80000..  основной код/rodata/data (низ 4M региона, с запасом под порт raminit)
- *   0x1F0000      .bss (writable статики: пока фикс. адрес в RAM — стек 0x200000 рядом;
- *                 с CAR в шаге 5b переедет в cache-as-RAM окно)
+ *   0xFFC80000..  код/rodata/data (в 4M образе — offset 0x80000)
+ *   0xFEF00000    .bss, NOLOAD (CAR-окно 512K): до x230_leave_car это cache-as-RAM,
+ *                 после переезда на DRAM-стек окно мертво; writable-статики,
+ *                 которые живут после CAR, в src/ запрещены (tools/test_split.py)
  *   0xFFFFE000    GDT (видна из real mode через CS base 0xFFFF0000)
  *   0xFFFFF000    early-стабы 16/32 бит (в том же 64k окне)
  *   0xFFFFFFF0    reset-вектор
@@ -26,9 +27,9 @@ SECTIONS
 
     .data : { *(.data .data.*) }
 
-    /* writable-статики (ssq_count в raminit_iosav.c) — в CAR-окне
-     * (0xFEF00000, 512K): до DRAM это cache-as-RAM, после переезда на
-     * стек DRAM уже не используются (x230_car.S) */
+    /* writable-статики (ssq_count в raminit_iosav.c, sb_cfg в board/x230/raminit.c):
+     * в CAR-окне, живут только до x230_leave_car — после переезда на DRAM-стек
+     * окно мертво (MTRR0 off + invd), в main их уже нет */
     .bss 0xFEF00000 (NOLOAD) : {
         *(.bss .bss.*)
         *(COMMON)

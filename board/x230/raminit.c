@@ -1,15 +1,16 @@
 /* Порт native raminit (Ivy Bridge) из coreboot для X230.
  * Ядро порта — board/x230/cb/ (raminit_common.c, raminit_native.c, raminit_iosav.c,
  * raminit_shared.c, raminit_tables.c, ddr3.c — взяты из coreboot main, GPL-2.0).
- * Здесь клей: фиксированные BAR-ы, GGC, ME UMA, чтение SPD через наш SMBus,
+ * Здесь клей: pmbase-хелперы, ME UMA, udelay по TSC, чтение SPD через наш SMBus,
  * dram_find_spds_ddr3/reinit_ctrl (адаптировано из coreboot raminit.c),
- * die / udelay / config_of_soc / get_platform_type.
+ * die / system_reset / config_of_soc / get_platform_type.
+ * BAR-ы, GGC, PAM, VT-d — вендоренные early_init.c / early_pch.c (GPL-2.0).
  *
  * Статус: собирается (make BOARD=x230); на железе НЕ проверено.
  * Полный набор шагов coreboot romstage: early_pch_init (+ SMBus), systemagent_early_init,
  * BAR-ы/графика, ME UMA, wait_txt_clear, early_pch_init_native/early_init_dmi/
  * early_thermal_init, SPD -> dram_find_spds_ddr3 -> try_init_dram_ddr3, хвост.
- * CAR и переезд стека — в board/x230/x230_car.S (шаг 5b).
+ * CAR и переезд стека — в board/x230/x230_car.S.
  */
 #include "board.h"
 #include "../cb/raminit_common.h"
@@ -18,6 +19,7 @@
 #include "../cb/pch.h"
 #include "../cb/chip.h"
 
+#include <arch/cpu.h>
 #include <delay.h>
 #include <device/device.h>
 #include <device/pci_ops.h>
@@ -30,6 +32,7 @@
 #include "spi.h"
 #include "log.h"
 #include "dbg.h"
+#include "util.h"
 
 #define HOST_BRIDGE PCI_DEV(0, 0, 0)
 #define PCH_ME_DEV  PCI_DEV(0, 0x16, 0)
@@ -53,14 +56,12 @@ void die(const char *msg) {
     dbg_puts("raminit DIE: ");
     dbg_puts(msg);
     dbg_puts("\n");
-    for (;;)
-        __asm__ volatile ("cli; hlt");
+    halt();
 }
 
 void system_reset(void) {
     outb(0xCF9, 0x06);
-    for (;;)
-        __asm__ volatile ("cli; hlt");
+    halt();
 }
 
 void full_reset(void) {
@@ -165,15 +166,16 @@ static void wait_txt_clear(void) {
         ;
 }
 
-static u32 cpuid_eax1(void) {
-    u32 a, b, c, d;
-    __asm__ volatile ("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(1), "c"(0));
-    return a;
-}
-
 static void read_spd(struct smbus *sm, spd_ddr3_raw_data *spd, u8 addr) {
     for (int j = 0; j < SPD_SIZE_MAX_DDR3; j++)
         (*spd)[j] = (u8)smbus_read_byte(sm, addr, (u8)j);
+}
+
+static void read_spds(struct smbus *sm, spd_ddr3_raw_data *spds) {
+    memset(spds, 0, 4 * sizeof(*spds));
+    for (u32 i = 0; i < 4; i++)
+        if (x230_cfg.spd_addresses[i])
+            read_spd(sm, &spds[i], x230_cfg.spd_addresses[i]);
 }
 
 static void disable_channel(ramctr_timing *ctrl, int channel) {
@@ -306,21 +308,15 @@ int x230_raminit(void) {
 
     early_pch_init_native();
     early_init_dmi();
-    early_thermal_init();
+    early_thermal_init();           /* TODO: USB-debug/TXT/DPR не портированы */
 
     if (smbus_init(&sm)) {
         dbg_puts("raminit: smbus нет\n");
         return -1;
     }
 
-    memset(&ctrl, 0, sizeof(ctrl));
-    memset(spds, 0, sizeof(spds));
-    reinit_ctrl(&ctrl, cpuid_eax1());
-
-    for (u32 i = 0; i < 4; i++)
-        if (x230_cfg.spd_addresses[i])
-            read_spd(&sm, &spds[i], x230_cfg.spd_addresses[i]);
-
+    reinit_ctrl(&ctrl, cpu_get_cpuid());
+    read_spds(&sm, spds);
     dram_find_spds_ddr3(spds, &ctrl);
     err = try_init_dram_ddr3(&ctrl, 0, false, me_uma_size);
 
@@ -330,11 +326,8 @@ int x230_raminit(void) {
         dbg_dec((u32)GET_ERR_CHANNEL(err));
         dbg_puts(" выключаю\n");
 
-        reinit_ctrl(&ctrl, cpuid_eax1());
-        memset(spds, 0, sizeof(spds));
-        for (u32 i = 0; i < 4; i++)
-            if (x230_cfg.spd_addresses[i])
-                read_spd(&sm, &spds[i], x230_cfg.spd_addresses[i]);
+        reinit_ctrl(&ctrl, cpu_get_cpuid());
+        read_spds(&sm, spds);
         dram_find_spds_ddr3(spds, &ctrl);
         disable_channel(&ctrl, GET_ERR_CHANNEL(err));
         err = try_init_dram_ddr3(&ctrl, 0, false, me_uma_size);
@@ -354,8 +347,8 @@ int x230_raminit(void) {
     if (have_spi)
         breadcrumb(&sp, 0x02);      /* 0x02 — обучение прошло */
 
-    dbg_puts("raminit: ok, ram_top 0x");
-    dbg_hex(board_ram_top());
-    dbg_puts("\n");
+    dbg_puts("raminit: ok, ");
+    dbg_dec((u32)(ctrl.channel_size_mb[0] + ctrl.channel_size_mb[1]));
+    dbg_puts(" MB\n");
     return 0;
 }

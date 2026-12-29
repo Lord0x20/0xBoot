@@ -1,11 +1,6 @@
 #include "fat.h"
 #include "util.h"
-
-static u16 g16(const u8 *p) { return (u16)(p[0] | (p[1] << 8)); }
-
-static u32 g32(const u8 *p) {
-    return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
-}
+#include "le.h"
 
 static int rd_sector(struct fat *f, u32 lba, void *buf) {
     return ahci_read(f->a, lba, 1, buf);
@@ -25,7 +20,7 @@ int fat_init(struct fat *f, struct ahci *a) {
 
     u8 *pe = mbr + 0x1BE;
     u8 type = pe[4];
-    u32 lba = g32(pe + 8);
+    u32 lba = rd32le(pe + 8);
     if ((type != 0x0B && type != 0x0C) || !lba)
         return -1;
 
@@ -38,12 +33,12 @@ int fat_init(struct fat *f, struct ahci *a) {
         return -1;
 
     f->part_lba = lba;
-    f->bps = g16(bs + 0x0B);
+    f->bps = rd16le(bs + 0x0B);
     f->spc = bs[0x0D];
-    u32 reserved = g16(bs + 0x0E);
+    u32 reserved = rd16le(bs + 0x0E);
     u32 nfats = bs[0x10];
-    f->fat_sz = g32(bs + 0x24);
-    f->root = g32(bs + 0x2C);
+    f->fat_sz = rd32le(bs + 0x24);
+    f->root = rd32le(bs + 0x2C);
 
     if (f->bps != 512 || !f->spc || !f->fat_sz || f->root < 2)
         return -1;
@@ -62,7 +57,7 @@ static u32 fat_next(struct fat *f, u32 c) {
             return 0x0FFFFFFFu;
         f->cache_lba = lba;
     }
-    return g32(f->cache + off) & 0x0FFFFFFFu;
+    return rd32le(f->cache + off) & 0x0FFFFFFFu;
 }
 
 static void name83(const char *s, u8 out[11]) {
@@ -115,8 +110,8 @@ int fat_find(struct fat *f, const char *name, u32 *cluster, u32 *size) {
                 }
                 if (!eq)
                     continue;
-                *cluster = ((u32)g16(e + 0x14) << 16) | g16(e + 0x1A);
-                *size = g32(e + 0x1C);
+                *cluster = ((u32)rd16le(e + 0x14) << 16) | rd16le(e + 0x1A);
+                *size = rd32le(e + 0x1C);
                 return 0;
             }
         }

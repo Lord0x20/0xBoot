@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# Собирает AML для нашего DSDT (см. src/acpi.c: dsdt_aml) и печатает C-массив.
+# Собирает AML для нашего DSDT и печатает C-заголовок: массив dsdt_aml +
+# смещения полей _CRS (build/dsdt_aml.h; подключается из src/acpi.c).
 # ASL-эквивалент:
 #   Name (_S5, Package (4) { 0, 0, 0, 0 })
 #   Scope (\_SB) {
@@ -60,11 +61,11 @@ end = bytes([0x79, 0x00])
 
 s5 = name("_S5_", bytes([0x12]) + pkglen(bytes([0x04, 0, 0, 0, 0])))
 
-crs_pci = buffer(
-    word_bus(0x0000, 0x00FF, 0x0100) +
-    word_io(0x0D00, 0xFFFF, 0xF300) +
-    dword_mem(0x80000000, 0xFEBFFFFF, 0x7EC00000) +
-    end)
+wb = word_bus(0x0000, 0x00FF, 0x0100)
+wio = word_io(0x0D00, 0xFFFF, 0xF300)
+wdm = dword_mem(0x80000000, 0xFEBFFFFF, 0x7EC00000)
+crs_data = wb + wio + wdm + end
+crs_pci = buffer(crs_data)
 pci0 = device("PCI0",
               name("_HID", eisa_id("PNP0A03")) +
               name("_ADR", bytes([0x00])) +
@@ -79,6 +80,26 @@ mres = device("MRES",
 scope = bytes([0x10]) + pkglen(bytes([0x5C]) + b"_SB_" + pci0 + mres)
 aml = s5 + scope
 
-print("/* aml len %d, dsdt total %d */" % (len(aml), 36 + len(aml)))
+# смещения полей _CRS внутри aml: acpi.c патчит окна PCI0 из board
+base = aml.index(crs_data)
+off = {
+    "AML_IO_MIN":  base + len(wb) + 8,
+    "AML_IO_MAX":  base + len(wb) + 10,
+    "AML_IO_LEN":  base + len(wb) + 14,
+    "AML_MEM_MIN": base + len(wb) + len(wio) + 10,
+    "AML_MEM_MAX": base + len(wb) + len(wio) + 14,
+    "AML_MEM_LEN": base + len(wb) + len(wio) + 22,
+}
+
+print("/* сгенерировано tools/mkdsdt.py — руками не править */")
+print("#ifndef DSDT_AML_H")
+print("#define DSDT_AML_H")
+for k, v in off.items():
+    print("#define %-11s %d" % (k, v))
+print("")
+print("static const u8 dsdt_aml[] = {")
 for i in range(0, len(aml), 12):
     print("    " + " ".join("0x%02X," % b for b in aml[i:i + 12]))
+print("};")
+print("")
+print("#endif")

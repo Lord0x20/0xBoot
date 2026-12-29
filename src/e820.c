@@ -66,6 +66,21 @@ u32 e820_ivb(struct e820_entry *m, u32 max, u64 total_mb) {
     return n;
 }
 
+u32 e820_top_low(const struct e820_entry *m, u32 n) {
+    u32 top = 0;
+
+    for (u32 i = 0; i < n; i++) {
+        if (m[i].type != E820_USABLE || m[i].base >= 0x100000000ull)
+            continue;
+        u64 end = m[i].base + m[i].len;
+        if (end > 0xFFFFFFFFull)
+            end = 0xFFFFFFFFull;
+        if (end > top)
+            top = (u32)end;
+    }
+    return top;
+}
+
 void e820_print(const struct e820_entry *m, u32 n) {
     for (u32 i = 0; i < n; i++) {
         dbg_puts("e820: ");

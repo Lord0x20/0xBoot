@@ -1,6 +1,4 @@
-/* Пока это скан SPD и план (частота/CL), без записи регистров MC.
- * сам raminit Ivy Bridge — отдельный кусок, ссылка на coreboot в notes.md
- */
+/* Скан SPD и план (частота/CL). raminit Ivy Bridge — в board/<name> (порт coreboot). */
 #include "dram.h"
 #include "dbg.h"
 
@@ -51,19 +49,19 @@ int dram_scan(struct smbus *s) {
         dbg_dec(i);
         dbg_puts(": ");
 
-        if (spd_read(s, (u8)(0x50 + i), raw)) {
+        if (spd_read(s, (u8)(0x50 + i), raw, sizeof(raw))) {
             dbg_puts("i2c error\n");
             continue;
         }
         int r = spd_decode(raw, &d);
-        if (r == -1) {
-            dbg_puts("not ddr3 (");
-            dbg_hex(raw[2]);
-            dbg_puts(")\n");
-            continue;
-        }
-        if (r == -2) {
-            dbg_puts("bad crc\n");
+        if (r) {
+            if (r == -1) {
+                dbg_puts("not ddr3 (");
+                dbg_hex(raw[2]);
+                dbg_puts(")\n");
+            } else {
+                dbg_puts(r == -2 ? "bad crc\n" : "bad spd\n");
+            }
             continue;
         }
 

@@ -156,9 +156,7 @@ board_pre_main:
     leaq _post_car(%rip), %rsi
     jmp x230_leave_car
 .Lram_bad:
-    cli
-4:  hlt
-    jmp 4b
+    call halt                   /* util.c: cli; hlt навсегда */
 
 /* rdi = новый rsp, rsi = продолжение. Не возвращается. */
 .globl x230_leave_car
@@ -172,7 +170,7 @@ x230_leave_car:
     shll %cl, %r10d
     decl %r10d
 
-    /* MTRR2: WB на 0..2M — стек (0x200000) и .bss после переезда */
+    /* MTRR2: WB на 0..2M — новый стек 0x200000 (bss в CAR-окне после переезда мёртв) */
     movl $0x204, %ecx
     movl $6, %eax
     xorl %edx, %edx

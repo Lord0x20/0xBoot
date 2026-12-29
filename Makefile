@@ -27,8 +27,11 @@ TOBJS   := $(addprefix build-test/,$(addsuffix .o,$(SRCS))) build-test/board.o b
 HDRS    := $(wildcard src/*.h)
 BOARDSRC := board/$(BOARD)/board.c
 CBFLAGS := -Iboard/x230/cb -Iboard/x230/cb/include $(CFLAGS) \
-           -Wno-unused-parameter -Wno-sign-compare -Wno-unused-but-set-variable
+           -Wno-unused-parameter -Wno-sign-compare -Wno-unused-but-set-variable \
+           -Wno-unused-variable -Wno-unused-const-variable -Wno-ignored-qualifiers
 CB_HDRS := $(shell find board/x230/cb -name '*.h' 2>/dev/null)
+# -Werror только для своего кода (src/, board/): вендор компилируется с CBFLAGS
+CFLAGS  += -Werror
 KERNEL  ?= /boot/vmlinuz-linux
 DISK    := build/disk.img
 
@@ -67,13 +70,20 @@ build/spd_vec.h: test/spd/*.hex tools/spd2c.py
 
 $(OUT)/selftest.o build-test/selftest.o: build/spd_vec.h
 
+# AML для DSDT (tools/mkdsdt.py) -> build/dsdt_aml.h: массив + смещения _CRS
+build/dsdt_aml.h: tools/mkdsdt.py
+	@mkdir -p build
+	python3 tools/mkdsdt.py > $@
+
+$(OUT)/acpi.o build-test/acpi.o: build/dsdt_aml.h
+
 $(OUT)/0xboot.elf: $(OBJS) src/link.ld
 	$(LD) -T src/link.ld -nostdlib -o $@ $(OBJS)
 
 $(OUT)/0xboot.bin: $(OUT)/0xboot.elf
 	$(OBJCOPY) -O binary $< $@
 
-# 64k кода кладём в конец 4M образа: offset 0x3F0000 = 1008 * 4k
+# ELF грузится с 0xFFC80000: в 4M образе это offset 0x80000 (4k-блок 128)
 $(OUT)/0xboot.rom: $(OUT)/0xboot.bin
 	truncate -s 4M $@
 	dd if=$< of=$@ bs=4k seek=128 conv=notrunc status=none

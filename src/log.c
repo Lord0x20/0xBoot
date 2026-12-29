@@ -32,5 +32,9 @@ void breadcrumb(struct spi *s, u32 step) {
     }
 
     u32 rec[2] = { REC_MAGIC, step };
+    /* XXX: на живом PCH запись/erase не проверены — только сборка и readlog.py */
     spi_write(s, board.log_flash + i * REC_SIZE, rec, REC_SIZE);
+    /* маппинг флеша — MTRR WP (чтения кэшируются), SPI-запись идёт мимо кэша:
+     * без сброса линии следующий breadcrumb увидит в кэше старые FF и затрёт слот */
+    __asm__ volatile ("clflush (%0)" : : "r"((const void *)(p + 2 * i)) : "memory");
 }

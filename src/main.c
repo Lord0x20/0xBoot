@@ -10,6 +10,7 @@
 #include "acpi.h"
 #include "ahci.h"
 #include "linux.h"
+#include "util.h"
 #ifdef SELFTEST
 #include "selftest.h"
 #endif
@@ -109,9 +110,9 @@ void main(void) {
         dbg_puts("\n");
     }
 
-    u32 top = board_ram_top();
     struct e820_entry map[8];
     u32 ne = (u32)board_e820(map, 8);
+    u32 top = e820_top_low(map, ne);
     e820_print(map, ne);
 
     struct ahci a;
@@ -127,6 +128,5 @@ void main(void) {
 #endif
 
     outb(0xF4, 0x10);              /* isa-debug-exit: qemu выйдет с кодом 33 */
-    for (;;)
-        __asm__ volatile ("cli; hlt");
+    halt();
 }

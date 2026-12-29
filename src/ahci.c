@@ -116,7 +116,7 @@ int ahci_init(struct ahci *a) {
 }
 
 /* одна команда: FIS 20 байт, один PRDT, ждём D2H FIS */
-static int port_cmd(struct ahci *a, const u8 fis[20], void *buf, u32 bytes, int write) {
+static int port_cmd(struct ahci *a, const u8 fis[20], void *buf, u32 bytes) {
     u8 *clb = (u8 *)(unsigned long)AHCI_CLB;
     u8 *ct = (u8 *)(unsigned long)AHCI_CT;
     u8 *fb = (u8 *)(unsigned long)AHCI_FB;
@@ -132,7 +132,7 @@ static int port_cmd(struct ahci *a, const u8 fis[20], void *buf, u32 bytes, int 
     *(volatile u32 *)(unsigned long)(ct + 0x88) = 0;
     *(volatile u32 *)(unsigned long)(ct + 0x8C) = bytes - 1;
 
-    *(volatile u32 *)(unsigned long)clb = (1u << 16) | (write ? (1u << 6) : 0) | 5;
+    *(volatile u32 *)(unsigned long)clb = (1u << 16) | 5;
     *(volatile u32 *)(unsigned long)(clb + 4) = 0;
     *(volatile u32 *)(unsigned long)(clb + 8) = AHCI_CT;
     *(volatile u32 *)(unsigned long)(clb + 12) = 0;
@@ -173,7 +173,7 @@ int ahci_identify(struct ahci *a, u8 *buf) {
     fis[0] = 0x27;              /* H2D register FIS */
     fis[1] = 0x80;              /* C=1 */
     fis[2] = 0xEC;              /* IDENTIFY DEVICE */
-    return port_cmd(a, fis, buf, 512, 0);
+    return port_cmd(a, fis, buf, 512);
 }
 
 int ahci_read(struct ahci *a, u64 lba, u32 count, void *buf) {
@@ -194,5 +194,5 @@ int ahci_read(struct ahci *a, u64 lba, u32 count, void *buf) {
     fis[10] = (u8)(lba >> 40);
     fis[12] = (u8)count;
     fis[13] = (u8)(count >> 8);
-    return port_cmd(a, fis, buf, count * 512, 0);
+    return port_cmd(a, fis, buf, count * 512);
 }

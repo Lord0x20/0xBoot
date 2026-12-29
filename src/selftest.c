@@ -1,4 +1,4 @@
-/* QEMU-селитeст: в q35 EEPROM на 0x50 пустая, поэтому кладём туда
+/* QEMU-селитест: в q35 EEPROM на 0x50 пустая, поэтому кладём туда
  * синтетический SPD (4 ГБ SO-DIMM DDR3L-1600 2R x8) и гоняем весь путь:
  * smbus -> spd_read -> decode -> план -> memtest.
  * собирается только с -DSELFTEST (make test), в обычную прошивку не входит.
@@ -29,12 +29,26 @@ static void ok(int *fails, int cond, const char *what) {
         (*fails)++;
 }
 
+/* молчит, если сошлось; при расхождении печатает какое поле */
+static int eq(const char *what, u32 got, u32 want) {
+    if (got == want)
+        return 0;
+    dbg_puts("    ");
+    dbg_puts(what);
+    dbg_puts(": 0x");
+    dbg_hex(got);
+    dbg_puts(" != 0x");
+    dbg_hex(want);
+    dbg_puts("\n");
+    return 1;
+}
+
 /* профили из реальных логов coreboot (tools/mkvectors.py) + 1 синтетический */
 struct spd_exp {
     const u8 *raw;
     const char *label;
     u32 size_mb;
-    u8 ranks, width, row, col;
+    u8 ranks, width, row_bits, col_bits;
     u16 cas;
     u32 tck, taa, twr, trcd, trrd, trp, tras, trc, trfc, twtr, trtp, tfaw;
     u32 plan_mts;
@@ -65,7 +79,7 @@ void selftest(struct smbus *s) {
         bad += smbus_write_byte(s, 0x50, (u8)i, spd_4gb_2r[i]) != 0;
     ok(&fails, bad == 0, "spd write");
 
-    bad = spd_read(s, 0x50, raw) != 0;
+    bad = spd_read(s, 0x50, raw, sizeof(raw)) != 0;
     for (u32 i = 0; i < 256 && !bad; i++)
         bad += raw[i] != spd_4gb_2r[i];
     ok(&fails, bad == 0, "spd read");
@@ -75,22 +89,31 @@ void selftest(struct smbus *s) {
         const struct spd_exp *v = &spd_exps[i];
         struct dram_plan p = {0, 0};
         int okd = spd_decode(v->raw, &d) == 0;
+        int miss = !okd;
         if (okd)
             dram_plan_get(&d, &p);
-        ok(&fails, okd &&
-                   d.size_mb == v->size_mb && d.ranks == v->ranks && d.width == v->width &&
-                   d.row_bits == v->row && d.col_bits == v->col && d.cas == v->cas &&
-                   d.tck == v->tck && d.taa == v->taa && d.twr == v->twr &&
-                   d.trcd == v->trcd && d.trrd == v->trrd && d.trp == v->trp &&
-                   d.tras == v->tras && d.trc == v->trc && d.trfc == v->trfc &&
-                   d.twtr == v->twtr && d.trtp == v->trtp && d.tfaw == v->tfaw &&
-                   p.mts == v->plan_mts && p.cl == v->plan_cl,
-           v->label);
+        if (okd) {
+#define EQ(f) miss |= eq(#f, d.f, v->f)
+            EQ(size_mb); EQ(ranks); EQ(width); EQ(row_bits); EQ(col_bits);
+            EQ(cas); EQ(tck); EQ(taa); EQ(twr); EQ(trcd); EQ(trrd); EQ(trp);
+            EQ(tras); EQ(trc); EQ(trfc); EQ(twtr); EQ(trtp); EQ(tfaw);
+#undef EQ
+            miss |= eq("plan.mts", p.mts, v->plan_mts);
+            miss |= eq("plan.cl", p.cl, v->plan_cl);
+        }
+        ok(&fails, !miss, v->label);
     }
 
     memcpy(raw, spd_4gb_2r, 256);
     raw[5] ^= 0x01;
     ok(&fails, spd_decode(raw, &d) == -2, "crc ловит битфлип");
+
+    memcpy(raw, spd_4gb_2r, 256);
+    raw[11] = 0;                        /* MTB divisor 0 при валидном CRC */
+    u16 crc = spd_crc16(raw, 117);
+    raw[126] = (u8)crc;
+    raw[127] = (u8)(crc >> 8);
+    ok(&fails, spd_decode(raw, &d) == -3, "нулевой MTB");
 
     /* регистровая модель таймингов MC: 8GB 2R -> регистры == лог coreboot 4.0-6522 */
     {
@@ -130,8 +153,7 @@ void selftest(struct smbus *s) {
     ok(&fails, memtest(0x400000, 0x100000) == 0, "memtest 1M");
 
     /* board: q35 */
-    ok(&fails, board.name[0] == 'q' && board.name[1] == '3' &&
-               board.name[2] == '5' && board.name[3] == 0, "board q35");
+    ok(&fails, streq(board.name, "q35"), "board q35");
     ok(&fails, board_ram_top() == (128u << 20), "board_ram_top 128M (q35)");
     ok(&fails, board.log_flash == 0, "board: spi-лога нет");
 
@@ -159,6 +181,8 @@ void selftest(struct smbus *s) {
                map[4].type == E820_USABLE && map[4].base == 0x3F1000 &&
                map[4].base + map[4].len == board_ram_top(),
        "e820: 5 записей, ACPI reserved");
+    ok(&fails, e820_top_low(map, ne) == board_ram_top(),
+       "e820: top из карты == board_ram_top");
 
     /* e820 ivb: 2×8GB как в логе coreboot, 4+4GB, малая память */
     struct e820_entry mi[8];
@@ -174,6 +198,7 @@ void selftest(struct smbus *s) {
                mi[4].base + mi[4].len + mi[5].len == 0xC2A00000ull &&
                mi[6].base + mi[6].len == 0x43B600000ull,
        "e820 ivb 2x8GB: TOLUD 0xc2a00000, above 13238M (лог)");
+    ok(&fails, e820_top_low(mi, ni) == 0xC0000000u, "e820 ivb: top 3G из карты");
 
     e820_ivb_layout(8192, &mm);
     ok(&fails, mm.usable_low_end == 0xC0000000ull &&

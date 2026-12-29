@@ -28,12 +28,16 @@ Winbond W25Q32/W25Q64, Macronix MX25L3206E/MX25L6406E, Micron N25Q032/064, Eon E
 
 ## раскладка 0xBoot (верхний 4 МБ чип)
 
-    offset      размер   что
-    0x000000    0x3F0000  пусто
-    0x3F0000    0x010000  код, VMA 0xFFFF0000..0xFFFFFFFF (топовое 64k окно)
-    0x3FFFF0    0x000010  reset-вектор: E9 0D 00 + nop'ы
+    offset      что
+    0x000000    пусто (512K)
+    0x080000    код/rodata/data, VMA 0xFFC80000 (src/link.ld, ~0x19000)
+    0x3E0000    breadcrumb-лог, маппинг 0xFFFE0000 (4K, в образе нули)
+    0x3FE000    GDT, VMA 0xFFFFE000
+    0x3FF000    early-стабы 16/32, VMA 0xFFFFF000
+    0x3FFFF0    reset-вектор, VMA 0xFFFFFFF0: E9 0D F0 + nop'ы
 
-reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
+.bss — NOLOAD на 0xFEF00000 (CAR-окно), в образ не входит; после x230_leave_car окно мёртво.
+reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → EIP 0xF000 (0xFFFFF000).
 
 ## адреса (сверять с даташитом PCH / coreboot)
 
@@ -140,7 +144,7 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
   (ручная запись GGC убрана: coreboot-овский sandybridge_setup_graphics ставит 32M UMA+2M GTT
   через IGD_DEFAULT_UMA_INDEX=0 — прежняя ручная давала 128M.)
 - сборка: board/x230/cb/* + 7 новых файлов; elf ~100K text+rodata+data + .bss в CAR;
-  make check зелёный (q35 selftest PASS, 14 unittest, x230 rom 4M), q35 run до userspace.
+  make check зелёный (q35 selftest PASS, unittest, x230 rom 4M), q35 run до userspace.
 - не портировано сознательно: early_usb_init (USB-отладка), mainboard_early_init (пустой),
   TXT/DPR, elog, SMM. железо — unverified.
 
@@ -159,18 +163,21 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
 - `src/start.S`: под `#ifdef BOARD_CAR` (Makefile: -DBOARD_CAR для BOARD=x230) —
   стек в 32-бит ставится (q35: 0x200000, x230: CAR), в `_start64` — jmp
   board_pre_main и метка `_post_car`. имена хуков в src/ без "x230" (test_split).
-- link.ld: .bss (ssq_count) — NOBITS на 0xFEF00000 (CAR-окно; после leave_car не
-  используется: .bss-переменных в main нет). образ не распух: bin 3.5M с 0xFFC80000.
+- link.ld: .bss (ssq_count, sb_cfg) — NOBITS на 0xFEF00000 (CAR-окно; после leave_car
+  не используется — writable-статики в src/ запрещены, tools/test_split.py).
+  образ не распух: bin 3.5M с 0xFFC80000.
 - сделано: make BOARD=x230 (символы board_car_setup/board_pre_main/x230_leave_car/
-  _start32_cont/_post_car на месте), make check зелёный (14 unittest, selftest PASS,
+  _start32_cont/_post_car на месте), make check зелёный (selftest PASS, unittest,
   x230 rom 4M), q35 run до userspace.
-- осталось (5c): early_pch_init_native, early_init_dmi, early_thermal_init
-  (не вендорены) + собственно прогон на X230 (unverified).
+- 5c (early_pch_init_native, early_init_dmi, early_thermal_init) — см. раздел 5c выше;
+  прогон на X230 по-прежнему unverified.
 
 - лестница breadcrumbs на железе (лог в секторе flash 0xBE0000):
   0x01 — после early_pch_init/systemagent_early_init, до обучения памяти (spi_init в
   x230_raminit); 0x02 — try_init_dram_ddr3 прошёл; 0x10/0x20 — уже main (после CAR→DRAM).
   ME UMA: retry 100000×10мкс (как coreboot ME_RETRY), а не 30 мс.
+  запись слота: после spi_write — clflush на строку слота (маппинг флеша кэшируется
+  под MTRR WP, SPI-запись идёт мимо кэша — иначе следующий breadcrumb затрёт слот).
 
 ## Порт native raminit (шаг 5 поддержки железа)
 
@@ -192,17 +199,16 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
   хвост: CHANNEL_HASH, set_scrambling_seed, set_normal_operation, final_registers,
   dram_zones(0). die → dbg+hlt, udelay по TSC (MSR 0xCE), system_reset 0xCF9,
   get_platform_type → MOBILE, config_of_soc → {max_mem_clock_mhz 800, spd 0x50/0/0x51/0}.
-- линковка изменилась (иначе вендор не влезал в 64k окно): основной код/rodata/data —
-  с 0xFFC80000 (образ с offset 0x80000), .bss (ssq_count) — NOLOAD на 0x1F0000 (RAM;
-  в 5b — CAR), GDT 0xFFFFE000, early-стабы (.early.16/.early.32) 0xFFFFF000,
-  reset 0xFFFFFFF0, reset.S: E9 0D F0 (jmp на EIP 0xF000). Makefile: dd seek=128.
+- линковка: основной код/rodata/data — с 0xFFC80000 (образ с offset 0x80000),
+  .bss (ssq_count, sb_cfg) — NOLOAD на 0xFEF00000 (CAR-окно; после leave_car мёртво),
+  GDT 0xFFFFE000, early-стабы (.early.16/.early.32) 0xFFFFF000, reset 0xFFFFFFF0,
+  reset.S: E9 0D F0 (jmp на EIP 0xF000). Makefile: dd seek=128.
 - тест-прокси: `tools/harness_parity.c` + test_ramcalc.VendorParity — вендоренный
   dram_timing() на параметрах лога X230 даёт cwl 8, tRCD 11, … tRFC 208, tREFI 6240 и
-  табличные поля 1-в-1 с логом и нашим raminit_calc. `make check`: 14 unittest + selftest
+  табличные поля 1-в-1 с логом и нашим raminit_calc. `make check`: unittest + selftest
   + x230 rom 4M ok; q35 run по-прежнему до userspace.
-- НЕ сделано (шаг 5b): early_pch_init_native / early_init_dmi / early_thermal_init
-  (не вендорены), CAR (cache-as-RAM) и переключение стека до main() — без них x230-сборка
-  на железе не стартует; всё в x230-raminit помечено unverified.
+- дальше сделано: 5b — CAR и стек до main (x230_car.S), 5c — early_pch_init_native /
+  early_init_dmi / early_thermal_init (разделы выше); на железе всё unverified.
 
 ## e820 из DRAM (шаг 4 поддержки железа)
 
@@ -278,12 +284,14 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
 - `board/x230/board.c`: log_flash=0xBE0000, log_map=0xFFFE0000; ram_top/above4g пока
   оценка по SPD (ниже 4G до 0xC0000000), TOLUD уточнить после raminit.
 - `src/e820.c`: `e820_build(m, max, ram_top, above4g)` — только раскладка, без источника.
-- `src/acpi.c`: окна PCI0._CRS патчатся в dsdt_aml по фикс. смещениям (77/79/83 io,
-  95/99/107 mem — см. tools/mkdsdt.py) из board.
+- `src/acpi.c`: DSDT-AML и смещения полей _CRS (AML_IO_*/AML_MEM_*) генерирует
+  tools/mkdsdt.py -> build/dsdt_aml.h (как spd2c.py для SPD); окна PCI0._CRS патчатся
+  из board. tools/test_dsdt.py держит смещения == полям в AML.
 - `src/log.c`: адреса breadcrumb-сектора из board.
 - Makefile: `BOARD ?= q35`, `OUT = build | build-$(BOARD)`; `make check` = test +
   `python3 -m unittest discover -s tools` (tools/test_split.py: в src/ нет x230/CMOS/
-  адресов лога) + `make BOARD=x230` (4M rom).
+  адресов лога и нет writable static — .bss живёт в CAR-окне) + `make BOARD=x230`
+  (4M rom). `src/` и `board/` собираются с -Werror, вендор — с подавленными warning'ами.
 - попутно: build_dsdt() лил 195 байт DSDT в t[128] — стек переполнялся; t[256].
 
 ## ACPI mode + FADT/FACS/DSDT + reboot (шаг 6)

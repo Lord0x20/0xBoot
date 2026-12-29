@@ -22,9 +22,9 @@ static u64 spd_total_mb(void) {
     if (smbus_init(&sm))
         return 0;
     for (u32 i = 0; i < 2; i++) {
-        u8 raw[256];
+        u8 raw[128];                    /* декодеру и CRC хватает байт 0..127 */
         struct dimm d;
-        if (spd_read(&sm, (u8)(0x50 + i), raw) == 0 &&
+        if (spd_read(&sm, (u8)(0x50 + i), raw, sizeof(raw)) == 0 &&
             spd_decode(raw, &d) == 0)
             total += d.size_mb;
     }
@@ -38,6 +38,8 @@ int board_init(void) {
     return 0;
 }
 
+/* TODO: после первого прогона — TOLUD/TOUUD из регистров MC (e820_ivb пока
+ * считает по логу 16G-конфига + сумме SPD) */
 int board_e820(struct e820_entry *m, u32 max) {
     return (int)e820_ivb(m, max, spd_total_mb());
 }

@@ -11,5 +11,6 @@ int main(int argc, char **argv) {
     for (u32 i = 0; i < n; i++)
         printf("%llu %llu %u\n", (unsigned long long)m[i].base,
                (unsigned long long)m[i].len, m[i].type);
+    printf("top %u\n", e820_top_low(m, n));
     return 0;
 }

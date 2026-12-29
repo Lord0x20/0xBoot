@@ -27,11 +27,18 @@ class E820(unittest.TestCase):
 
     def run_case(self, mb):
         out = subprocess.run([self.exef, str(mb)], capture_output=True, text=True, check=True)
-        return [tuple(int(x) for x in line.split()) for line in out.stdout.splitlines()]
+        entries, top = [], None
+        for line in out.stdout.splitlines():
+            if line.startswith("top "):
+                top = int(line.split()[1])
+            else:
+                entries.append(tuple(int(x) for x in line.split()))
+        return entries, top
 
     def test_16gb_as_log(self):
-        e = self.run_case(16384)
+        e, top = self.run_case(16384)
         self.assertEqual(len(e), 7)
+        self.assertEqual(top, 0xC0000000)      # конец low usable: 3G
         self.assertEqual(e[0], (0, 0x9FC00, 1))
         self.assertEqual(e[1], (0x9FC00, 0x100000 - 0x9FC00, 2))
         self.assertEqual(e[2], (0x100000, 0x2F0000, 1))
@@ -45,16 +52,18 @@ class E820(unittest.TestCase):
 
     def test_8gb(self):
         # 4+4 ГБ: ниже 3 ГБ usable, дыра 42М, остаток (5046М) выше 4Г
-        e = self.run_case(8192)
+        e, top = self.run_case(8192)
         self.assertEqual(len(e), 7)
+        self.assertEqual(top, 0xC0000000)
         self.assertEqual(e[4], (0x3F1000, 0xC0000000 - 0x3F1000, 1))
         self.assertEqual(e[5], (0xC0000000, 42 << 20, 2))
         self.assertEqual(e[6], (0x100000000, 5046 << 20, 1))
 
     def test_2gb_small(self):
         # маленькая память: всё ниже 4G, stolen 42М сверху, above4g нет
-        e = self.run_case(2048)
+        e, top = self.run_case(2048)
         self.assertEqual(len(e), 6)
+        self.assertEqual(top, 2006 << 20)
         self.assertEqual(e[4], (0x3F1000, (2006 << 20) - 0x3F1000, 1))
         self.assertEqual(e[5], (2006 << 20, 42 << 20, 2))
 

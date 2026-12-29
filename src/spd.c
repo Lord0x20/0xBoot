@@ -13,8 +13,8 @@ u16 spd_crc16(const u8 *p, u32 n) {
     return crc;
 }
 
-int spd_read(struct smbus *s, u8 addr, u8 *buf) {
-    for (u32 i = 0; i < 256; i++) {
+int spd_read(struct smbus *s, u8 addr, u8 *buf, u32 len) {
+    for (u32 i = 0; i < len; i++) {
         int v = smbus_read_byte(s, addr, (u8)i);
         if (v < 0)
             return -1;
@@ -36,6 +36,8 @@ int spd_decode(const u8 *spd, struct dimm *d) {
     if (spd_crc16(spd, n) != (u16)((spd[127] << 8) | spd[126]))
         return -2;
 
+    if (!spd[11])
+        return -3;                  /* MTB divisor 0 */
     u32 mtb = ((u32)spd[10] << 8) / spd[11];
 
     d->module = spd[3] & 0x0f;
