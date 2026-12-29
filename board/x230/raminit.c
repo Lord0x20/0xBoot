@@ -27,6 +27,8 @@
 #include <string.h>
 
 #include "smbus.h"
+#include "spi.h"
+#include "log.h"
 #include "dbg.h"
 
 #define HOST_BRIDGE PCI_DEV(0, 0, 0)
@@ -133,7 +135,8 @@ void udelay(unsigned int usec) {
 int intel_early_me_init(void) {
     union me_uma uma;
 
-    for (int count = 3000; count > 0; --count) {
+    /* coreboot ME_RETRY=100000 x ME_DELAY=10us (~1 c) */
+    for (int count = 100000; count > 0; --count) {
         uma.raw = pci_read_config32(PCH_ME_DEV, PCI_ME_UMA);
         if (uma.valid)
             return 0;
@@ -273,6 +276,8 @@ int x230_raminit(void) {
     ramctr_timing ctrl;
     spd_ddr3_raw_data spds[4];
     struct smbus sm;
+    struct spi sp;
+    int have_spi;
     int me_uma_size, err;
 
     dbg_puts("raminit: start\n");
@@ -280,6 +285,11 @@ int x230_raminit(void) {
     /* как coreboot romstage до raminit */
     early_pch_init();               /* LPC decode, BARs (RCBA/PMBASE/GPIOBASE), GbE, GPIO, SMBus */
     systemagent_early_init();       /* BARs northbridge, PAM, VT-d, графика (GGC: 32M UMA+2M GTT), PEG */
+
+    /* лестница breadcrumbs (docs/notes.md): 0x01 — до обучения памяти */
+    have_spi = spi_init(&sp) == 0;
+    if (have_spi)
+        breadcrumb(&sp, 0x01);
 
     mchbar_setbits32(SAPMCTL, 1 << 0);
 
@@ -340,6 +350,9 @@ int x230_raminit(void) {
     set_normal_operation(&ctrl);
     final_registers(&ctrl);
     dram_zones(&ctrl, 0);
+
+    if (have_spi)
+        breadcrumb(&sp, 0x02);      /* 0x02 — обучение прошло */
 
     dbg_puts("raminit: ok, ram_top 0x");
     dbg_hex(board_ram_top());

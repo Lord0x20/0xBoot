@@ -37,8 +37,16 @@
     tools/flash.sh read-top hw/top-after.bin
     python3 tools/readlog.py hw/top-after.bin
 
-Признак того, что код на железе пошёл: в выводе есть `rec 0: step 0x00000010` (SPI живой) и
-`rec 1: step 0x00000020` (дошли до main). Если записей нет — прислать хвост сектора:
+Ожидаемые записи при здоровом прогоне:
+
+```
+rec 0: step 0x00000001   # early_pch_init + systemagent, до обучения памяти
+rec 1: step 0x00000002   # raminit (обучение) прошёл
+rec 2: step 0x00000010   # main: spi ok (после CAR→DRAM и main)
+rec 3: step 0x00000020   # main: старт
+```
+
+Если записей нет — прислать хвост сектора:
 
     xxd -s 0x3E0000 -l 64 hw/top-after.bin
 

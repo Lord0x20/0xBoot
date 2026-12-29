@@ -167,6 +167,11 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
 - осталось (5c): early_pch_init_native, early_init_dmi, early_thermal_init
   (не вендорены) + собственно прогон на X230 (unverified).
 
+- лестница breadcrumbs на железе (лог в секторе flash 0xBE0000):
+  0x01 — после early_pch_init/systemagent_early_init, до обучения памяти (spi_init в
+  x230_raminit); 0x02 — try_init_dram_ddr3 прошёл; 0x10/0x20 — уже main (после CAR→DRAM).
+  ME UMA: retry 100000×10мкс (как coreboot ME_RETRY), а не 30 мс.
+
 ## Порт native raminit (шаг 5 поддержки железа)
 
 5a (этот шаг): вендоринг + шимы + сборка + parity-тест.
