@@ -60,6 +60,14 @@ write_top() {
     write_chip "$rom" "$TOP_CHIP"
 }
 
+read_top() {
+    out=${1:-$HW/top-after.bin}
+    mkdir -p "$HW"
+    read_chip "$out" "$TOP_CHIP"
+    sized "$out" "$TOP_SIZE" || die "$out: не 4 МБ"
+    echo "ok: $out"
+}
+
 restore_top() {
     [ -f "$HW/top-4m.bin" ] || die "нет $HW/top-4m.bin"
     write_chip "$HW/top-4m.bin" "$TOP_CHIP"
@@ -91,6 +99,7 @@ usage() {
 usage: flash.sh <cmd>
   dump                  снять оба чипа в hw/ (2 чтения, cmp, sha256)
   write-top [rom]       прошить верхний чип (default build/0xboot.rom)
+  read-top [file]       снять дамп верхнего чипа (default hw/top-after.bin)
   restore-top           вернуть сток в верхний чип
   restore-bottom        вернуть сток в нижний чип
   split <img12> [dir]   12M образ -> bottom-8m.rom + top-4m.rom
@@ -106,6 +115,7 @@ shift || true
 case "$cmd" in
     dump) dump ;;
     write-top) write_top "$@" ;;
+    read-top) read_top "$@" ;;
     restore-top) restore_top ;;
     restore-bottom) restore_bottom ;;
     split) split "$@" ;;

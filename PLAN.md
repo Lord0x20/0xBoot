@@ -4,10 +4,14 @@
 
 **Критерии готовности:**
 - [x] QEMU q35: reset → long mode, строка `0xBoot` в debugcon (0xE9), gdb цепляется
-- [ ] На железе: своя прошивка в верхнем 4 МБ чипе, breadcrumb-лог читается программатором, restore из бэкапа проверен
-- [ ] DRAM: оба SO-DIMM слота, memtest в прошивке проходит
-- [ ] Linux 6.x грузится с AHCI до userspace; power-on → первая строка ядра ≤ 500 мс (сток замерить до старта)
-- [ ] Процедура build → flash → restore воспроизводится с нуля по docs
+- [x] QEMU: Linux 6.x грузится с AHCI до userspace (FAT32 → bzImage → initrd → /init); ACPI enabled
+- [x] Код bringup-пути готов: CAR → coreboot-raminit (порт) → стек DRAM → main; flash.sh
+      (dump/write-top/read-top/restore), tools/readlog.py, docs/bringup.md
+- [ ] На железе: своя прошивка в верхнем 4 МБ чипе, breadcrumb-лог читается программатором,
+      restore из бэкапа проверен — **нужен тестер с X230 + CH341A**
+- [ ] DRAM: оба SO-DIMM слота, memtest в прошивке проходит (на железе)
+- [ ] Linux на железе: power-on → первая строка ядра ≤ 500 мс (сток замерить до старта)
+- [ ] Процедура build → flash → restore воспроизводится с нуля по docs (на железе)
 - [x] Порт: `src/` не знает про X230, новая плата = новый `board/<name>/` (board/q35 + board/x230, `BOARD=`, `make check`)
 
 **Допущения и факты:**
@@ -40,3 +44,11 @@
 - ME/дескриптор — отдельным шагом после v0.1
 - DRAM init — главный убийца сроков, только по референсу coreboot
 - нет UART — breadcrumb-лог делать сразу, не потом
+
+---
+
+**Статус на 2026-12-29.** Кодовая часть плана закрыта в QEMU: шаги 1–6 QEMU-верифицированы
+(make check: selftest + 18 host-unittest + сборка BOARD=x230), шаг 5 (raminit) — порт
+coreboot с parity-тестами против логов X230. Железная часть не проверялась ни разу
+(нет платы): нужен один владелец X230 + CH341A, 20 минут по docs/bringup.md.
+до него всё, что вне QEMU, помечено `unverified`.

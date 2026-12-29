@@ -5,6 +5,8 @@
 
 - план: [PLAN.md](PLAN.md)
 - заметки по железу: [docs/notes.md](docs/notes.md)
+- прошивка флешек: [docs/flash.md](docs/flash.md) · bringup на реальной плате: [docs/bringup.md](docs/bringup.md)
+- как портировать на другую плату: [docs/porting.md](docs/porting.md)
 
 ## сборка и запуск
 
