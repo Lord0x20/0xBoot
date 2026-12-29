@@ -26,12 +26,14 @@ SECTIONS
 
     .data : { *(.data .data.*) }
 
-    /* writable-статики (ssq_count в raminit_iosav.c): только когда есть RAM */
-    .bss 0x1F0000 (NOLOAD) : {
+    /* writable-статики (ssq_count в raminit_iosav.c) — в CAR-окне
+     * (0xFEF00000, 512K): до DRAM это cache-as-RAM, после переезда на
+     * стек DRAM уже не используются (x230_car.S) */
+    .bss 0xFEF00000 (NOLOAD) : {
         *(.bss .bss.*)
         *(COMMON)
     }
-    ASSERT(SIZEOF(.bss) <= 0x8000, "bss не влез под стек 0x200000")
+    ASSERT(SIZEOF(.bss) <= 0x40000, "bss не влез в CAR-окно")
 
     . = 0xFFFFE000;
     .gdt : { KEEP(*(.gdt)) }

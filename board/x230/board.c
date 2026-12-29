@@ -31,12 +31,8 @@ static u64 spd_total_mb(void) {
     return total;
 }
 
-int x230_raminit(void);
-
 int board_init(void) {
-    /* на железе: raminit до всего остального (стек в DRAM — шаг 5b: CAR) */
-    if (x230_raminit())
-        return -1;
+    /* raminit уже сделан в x230_pre_main (до main, из CAR): см. x230_car.S */
     pch_hpet_enable();
     pch_pm_init();
     return 0;

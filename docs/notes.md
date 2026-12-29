@@ -121,6 +121,29 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
 - qemu: -serial file:build/serial.log. ядро видит acpi_rsdp_addr, но пишет
   "ACPI: Unable to enable ACPI": нет FADT/DSDT — это шаг 6.
 
+5b (CAR + стек до main, это сделано):
+- `board/x230/x230_car.S`:
+  - `board_car_setup` (32-bit, до пейджинга, без стека; зовётся из `_start32` под
+    `#ifdef BOARD_CAR`, возвращается прыжком на `_start32_cont`): MTRRdefType=0;
+    fixed/var MTRR в ноль; MTRR0 = CAR 0xFEF00000+0x80000 WB; MTRR1 = флэш
+    0xFFC00000+4M WRPROT (XIP); def type = UC + enable; CR0.CD=0,NW=0 + invd
+    (и coreboot-трюк CD=1/invd/CD=0); MSR 0x2e0 (no-evict) = bit0; прогрев по dword
+    в каждой 64Б линии CAR; 0x2e0 |= 3; обнулить CAR; esp = 0xFEF80000.
+  - `board_pre_main` (64-bit, зовётся из `_start64`): x230_raminit();
+    при ошибке — hlt-loop; при успехе — `x230_leave_car(0x200000, _post_car)`.
+  - `x230_leave_car`: MTRR2 = WB 0..2M (стек/bss), MTRR0=0, no-evict=0, invd,
+    rsp=0x200000, jmp *_post_car (там в start.S зовётся main()).
+- `src/start.S`: под `#ifdef BOARD_CAR` (Makefile: -DBOARD_CAR для BOARD=x230) —
+  стек в 32-бит ставится (q35: 0x200000, x230: CAR), в `_start64` — jmp
+  board_pre_main и метка `_post_car`. имена хуков в src/ без "x230" (test_split).
+- link.ld: .bss (ssq_count) — NOBITS на 0xFEF00000 (CAR-окно; после leave_car не
+  используется: .bss-переменных в main нет). образ не распух: bin 3.5M с 0xFFC80000.
+- сделано: make BOARD=x230 (символы board_car_setup/board_pre_main/x230_leave_car/
+  _start32_cont/_post_car на месте), make check зелёный (14 unittest, selftest PASS,
+  x230 rom 4M), q35 run до userspace.
+- осталось (5c): early_pch_init_native, early_init_dmi, early_thermal_init
+  (не вендорены) + собственно прогон на X230 (unverified).
+
 ## Порт native raminit (шаг 5 поддержки железа)
 
 5a (этот шаг): вендоринг + шимы + сборка + parity-тест.

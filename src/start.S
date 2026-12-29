@@ -37,6 +37,16 @@ _start32:
     movw %ax, %fs
     movw %ax, %gs
 
+#ifdef BOARD_CAR
+    /* плата без RAM на ресете: cache-as-RAM (MTRR+no-evict), стек в CAR.
+     * board_car_setup не возвращается, а прыгает на _start32_cont. */
+    jmp board_car_setup
+.globl _start32_cont
+_start32_cont:
+#else
+    movl $0x200000, %esp        /* стек в RAM: .data лежит в ROM-маппинге */
+#endif
+
     movl %cr4, %eax
     orl $0x620, %eax            /* PAE + OSFXSR + OSXMMEXCPT: gcc шлёт SSE */
     movl %eax, %cr4
@@ -66,9 +76,15 @@ _start64:
     movw %ax, %fs
     movw %ax, %gs
 
-    /* стек в RAM: .data лежит в ROM-маппинге, туда писать нельзя.
-     * на железке тут будет указатель на память после DRAM init. */
+#ifdef BOARD_CAR
+    /* стек уже есть: CAR (из board_car_setup). raminit + переезд на стек
+     * в DRAM (0x200000) -> прыжок на _post_car уже на новом стеке. */
+    jmp board_pre_main
+.globl _post_car
+_post_car:
+#else
     movq $0x200000, %rsp
+#endif
     xorq %rbp, %rbp
     call main
 

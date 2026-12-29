@@ -16,9 +16,10 @@ endif
 SRCS    := reset start spi log dbg smbus spd dram memtest raminit_calc pch e820 \
            acpi ahci fat linux linux_enter reboot util selftest
 ifeq ($(BOARD),x230)
+CFLAGS  += -DBOARD_CAR
 CB_SRCS := raminit_common raminit_native raminit_iosav raminit_shared raminit_tables \
            ddr3 ddr_common
-CB_OBJS := $(addprefix $(OUT)/cb_,$(addsuffix .o,$(CB_SRCS))) $(OUT)/raminit.o
+CB_OBJS := $(addprefix $(OUT)/cb_,$(addsuffix .o,$(CB_SRCS))) $(OUT)/raminit.o $(OUT)/x230_car.o
 endif
 OBJS    := $(addprefix $(OUT)/,$(addsuffix .o,$(SRCS))) $(OUT)/board.o $(OUT)/main.o $(CB_OBJS)
 TOBJS   := $(addprefix build-test/,$(addsuffix .o,$(SRCS))) build-test/board.o build-test/main.o
@@ -54,6 +55,10 @@ $(OUT)/cb_%.o: board/x230/cb/%.c $(CB_HDRS)
 $(OUT)/raminit.o: board/x230/raminit.c $(HDRS) board/x230/cb/raminit_common.h
 	@mkdir -p $(OUT)
 	$(CC) $(CBFLAGS) -c $< -o $@
+
+$(OUT)/x230_car.o: board/x230/x230_car.S
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) -c $< -o $@
 
 # векторы SPD из test/spd/*.hex -> build/spd_vec.h (для selftest)
 build/spd_vec.h: test/spd/*.hex tools/spd2c.py
