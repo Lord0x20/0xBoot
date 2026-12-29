@@ -290,8 +290,10 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → EIP 0xF000 (0xFFFFF000).
 - `src/log.c`: адреса breadcrumb-сектора из board.
 - Makefile: `BOARD ?= q35`, `OUT = build | build-$(BOARD)`; `make check` = test +
   `python3 -m unittest discover -s tools` (tools/test_split.py: в src/ нет x230/CMOS/
-  адресов лога и нет writable static — .bss живёт в CAR-окне) + `make BOARD=x230`
-  (4M rom). `src/` и `board/` собираются с -Werror, вендор — с подавленными warning'ами.
+  адресов лога и нет writable static — .bss живёт в CAR-окне; tools/test_flash.py:
+  flash.sh на фейковом flashrom — dump→бэкап, write-top только после dump, restore,
+  split/join, несовпадение чтений) + `make BOARD=x230` (4M rom).
+  `src/` и `board/` собираются с -Werror, вендор — с подавленными warning'ами.
 - попутно: build_dsdt() лил 195 байт DSDT в t[128] — стек переполнялся; t[256].
 
 ## ACPI mode + FADT/FACS/DSDT + reboot (шаг 6)

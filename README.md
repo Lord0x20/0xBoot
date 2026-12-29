@@ -21,7 +21,7 @@
 ## статус
 
 - [x] QEMU: reset → long mode, debugcon (+CR4.OSFXSR, gcc шлёт SSE)
-- [x] SPI hardware sequencing + breadcrumb-лог (код), flash.sh (тест на фейк-flashrom)
+- [x] SPI hardware sequencing + breadcrumb-лог (код), flash.sh (tools/test_flash.py: фейковый flashrom)
 - [~] железо: SPI, breadcrumbs — ждёт X230 + CH341A, не проверено
 - [x] SMBus (ICH9 byte-data), DDR3 SPD-декодер, план частота/CL — `make test`
 - [x] memtest (qemu, 4M..5M)
@@ -35,7 +35,6 @@
 - [x] reboot: 0xCF9 (FADT.reset_reg) — selftest дергает, qemu выходит по ресету
 - [~] _PRT нет: ядро ругается "PCI INT A: no GSI" (ahci-драйвер ядра всё равно встаёт)
 - [~] EC (батарея/крышка/S3) — отдельный кусок, по-хорошему с железом
-- [~] DRAM init: скан SPD и план есть; регистры MC + training — следующее (3b)
 - [x] поддержка железа, шаг 1/7: разрез core/board (board/q35 + board/x230, BOARD=)
 - [x] поддержка железа, шаг 2/7: SPD-векторы X230 из логов coreboot, сверка декодера
       с coreboot ddr3.c, selftest на векторах (4GB/8GB 2R, 4GB 1R)

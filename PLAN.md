@@ -48,7 +48,7 @@
 ---
 
 **Статус на 2026-12-29.** Кодовая часть плана закрыта в QEMU: шаги 1–6 QEMU-верифицированы
-(make check: selftest + 21 host-unittest + сборка BOARD=x230), шаг 5 (raminit) — порт
+(make check: selftest + 28 host-unittest + сборка BOARD=x230), шаг 5 (raminit) — порт
 coreboot с parity-тестами против логов X230. Железная часть не проверялась ни разу
 (нет платы): нужен один владелец X230 + CH341A, 20 минут по docs/bringup.md.
 до него всё, что вне QEMU, помечено `unverified`.
