@@ -121,6 +121,29 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
 - qemu: -serial file:build/serial.log. ядро видит acpi_rsdp_addr, но пишет
   "ACPI: Unable to enable ACPI": нет FADT/DSDT — это шаг 6.
 
+5c (ранние PCH/DMI/thermal + systemagent — сделано, это закрывает 5):
+- вендор: early_pch.c, early_thermal.c (bd82x6x), early_dmi.c, early_init.c (sandybridge),
+  bd82x6x/pch.h, bd82x6x/chip.h (в cb/chip.h), common/{gpio,lpc_def,pmbase,rcba}.h,
+  common/gpio.c (пропатчен get_gpio_base: простой путь через LPC), variants/x230/gpio.c
+  (mainboard_gpio_map), выжимка bd82x6x/common.c (pch_iobp_update, pch_silicon_*, без static-кэшей).
+- шимы: arch/{cpu,io}.h, acpi/acpi.h, cf9_reset.h (full_reset), device/smbus_host.h
+  (enable_smbus → наш smbus_init), option.h (get_uint_option → дефолт),
+  soc/gpio.h (gpio_t, GPIO_LEVEL_*), common/spi.h (типы для chip.h), pci_type.h,
+  pci_ops.h + pci_update_config8; types.h: ENV_RAMINIT=1, CONFIG_IGD_DEFAULT_UMA_INDEX=0,
+  CONFIG_FIXED_*_MMIO_BASE (RCBA FED1C000, MCHBAR FED10000, DMIBAR FED18000, EPBAR FED19000);
+  pch.h: TCO_SPACE_NOT_YET_SPLIT форсирован (нужен TCO1_CNT); device.h: chip_info+pcidev_on_root.
+- wrapper raminit.c: pmbase-хелперы, pcidev_on_root (один «включённый» девайс с пустым
+  sb-конфигом), enable_smbus, полный порядок coreboot romstage:
+  early_pch_init → systemagent_early_init (BARs/PAM/VT-d/графика/PEG) → SAPMCTL →
+  ME UMA → wait_txt_clear → wrmsr 0x2e6 → SSKPD reset-check → early_pch_init_native →
+  early_init_dmi → early_thermal_init → SPD → dram_find_spds → try_init_dram_ddr3 → хвост.
+  (ручная запись GGC убрана: coreboot-овский sandybridge_setup_graphics ставит 32M UMA+2M GTT
+  через IGD_DEFAULT_UMA_INDEX=0 — прежняя ручная давала 128M.)
+- сборка: board/x230/cb/* + 7 новых файлов; elf ~100K text+rodata+data + .bss в CAR;
+  make check зелёный (q35 selftest PASS, 14 unittest, x230 rom 4M), q35 run до userspace.
+- не портировано сознательно: early_usb_init (USB-отладка), mainboard_early_init (пустой),
+  TXT/DPR, elog, SMM. железо — unverified.
+
 5b (CAR + стек до main, это сделано):
 - `board/x230/x230_car.S`:
   - `board_car_setup` (32-bit, до пейджинга, без стека; зовётся из `_start32` под

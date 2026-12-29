@@ -11,6 +11,9 @@
 #ifndef __always_inline
 #define __always_inline inline __attribute__((always_inline))
 #endif
+#ifndef __weak
+#define __weak __attribute__((weak))
+#endif
 #ifndef static_assert
 #define static_assert   _Static_assert
 #endif
@@ -18,6 +21,20 @@
 /* у нас нет Kconfig: всё выключено, TSEG как в логе (8M) */
 #define CONFIG(x) 0
 #define CONFIG_SMM_TSEG_SIZE (8u << 20)
+#define CONFIG_IGD_DEFAULT_UMA_INDEX 0
+#define CONFIG_FIXED_RCBA_MMIO_BASE   ((uintptr_t)0xfed1c000u)
+#define CONFIG_FIXED_MCHBAR_MMIO_BASE ((uintptr_t)0xfed10000u)
+#define CONFIG_FIXED_DMIBAR_MMIO_BASE ((uintptr_t)0xfed18000u)
+#define CONFIG_FIXED_EPBAR_MMIO_BASE  ((uintptr_t)0xfed19000u)     /* 32M UMA (как в логе coreboot x230) */
+
+/* окружение coreboot-стадий: у нас один этап, но early-код это проверяет */
+#define ENV_RAMINIT       1
+#define ENV_INITIAL_STAGE 1
+#define ENV_BOOTBLOCK     0
+
+#ifndef BIT
+#define BIT(x) (1U << (x))
+#endif
 
 void die(const char *msg);
 

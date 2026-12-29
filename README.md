@@ -41,7 +41,7 @@
       циклы + DBP/RAP/OTHP/DTP/RFTP/SRFT == логи coreboot X230 — `make check`
 - [x] поддержка железа, шаг 4/7: e820 из DRAM для ivb (3G low, 42M дыра, above4G;
       TOLUD/TOUUD как в логе X230), board_e820 — host-тесты + selftest
-- [~] поддержка железа, шаг 5/7: 5a — coreboot raminit вендорен (board/x230/cb),
-      шимы, x230_raminit(), layout 0xFFC80000/0xFFFFF000, parity-тест dram_timing == лог;
-      5b — CAR (MTRR+no-evict, MSR 0x2e0), стек CAR→DRAM, хуки BOARD_CAR в start.S;
-      5c — early_pch_init_native/early_init_dmi/early_thermal_init; железо unverified
+- [~] поддержка железа, шаг 5/7 (код готов): 5a — coreboot raminit вендорен + parity-тест;
+      5b — CAR (MTRR+no-evict) и стек CAR→DRAM; 5c — early_pch_init(_native)/early_init_dmi/
+      early_thermal_init/systemagent_early_init, полный romstage-порядок; остался только
+      прогон на X230 (и опционально USB-debug/TXT) — unverified

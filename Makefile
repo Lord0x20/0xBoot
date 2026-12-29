@@ -18,7 +18,8 @@ SRCS    := reset start spi log dbg smbus spd dram memtest raminit_calc pch e820 
 ifeq ($(BOARD),x230)
 CFLAGS  += -DBOARD_CAR
 CB_SRCS := raminit_common raminit_native raminit_iosav raminit_shared raminit_tables \
-           ddr3 ddr_common
+           ddr3 ddr_common early_pch early_thermal early_dmi early_init \
+           pch_common_trim gpio gpio_x230
 CB_OBJS := $(addprefix $(OUT)/cb_,$(addsuffix .o,$(CB_SRCS))) $(OUT)/raminit.o $(OUT)/x230_car.o
 endif
 OBJS    := $(addprefix $(OUT)/,$(addsuffix .o,$(SRCS))) $(OUT)/board.o $(OUT)/main.o $(CB_OBJS)
@@ -27,8 +28,7 @@ HDRS    := $(wildcard src/*.h)
 BOARDSRC := board/$(BOARD)/board.c
 CBFLAGS := -Iboard/x230/cb -Iboard/x230/cb/include $(CFLAGS) \
            -Wno-unused-parameter -Wno-sign-compare -Wno-unused-but-set-variable
-CB_HDRS := $(wildcard board/x230/cb/*.h) $(wildcard board/x230/cb/include/*.h) \
-           $(wildcard board/x230/cb/include/*/*.h)
+CB_HDRS := $(shell find board/x230/cb -name '*.h' 2>/dev/null)
 KERNEL  ?= /boot/vmlinuz-linux
 DISK    := build/disk.img
 

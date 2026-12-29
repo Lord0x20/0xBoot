@@ -39,6 +39,9 @@ static inline void pci_and_config32(pci_devfn_t dev, u16 where, u32 andv) {
 static inline void pci_and_config8(pci_devfn_t dev, u16 where, u8 andv) {
     pci_write_config8(dev, where, (u8)(pci_read_config8(dev, where) & andv));
 }
+static inline void pci_update_config8(pci_devfn_t dev, u16 where, u8 mask, u8 orv) {
+    pci_write_config8(dev, where, (u8)((pci_read_config8(dev, where) & ~mask) | orv));
+}
 static inline void pci_update_config32(pci_devfn_t dev, u16 where, u32 mask, u32 orv) {
     pci_write_config32(dev, where, (pci_read_config32(dev, where) & ~mask) | orv);
 }

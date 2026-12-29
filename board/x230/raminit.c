@@ -6,16 +6,22 @@
  * die / udelay / config_of_soc / get_platform_type.
  *
  * Статус: собирается (make BOARD=x230); на железе НЕ проверено.
- * НЕ портировано (шаг 5b): early_pch_init_native, early_init_dmi,
- * early_thermal_init, CAR (cache-as-RAM) и переключение стека до main().
+ * Полный набор шагов coreboot romstage: early_pch_init (+ SMBus), systemagent_early_init,
+ * BAR-ы/графика, ME UMA, wait_txt_clear, early_pch_init_native/early_init_dmi/
+ * early_thermal_init, SPD -> dram_find_spds_ddr3 -> try_init_dram_ddr3, хвост.
+ * CAR и переезд стека — в board/x230/x230_car.S (шаг 5b).
  */
 #include "board.h"
 #include "../cb/raminit_common.h"
 #include "../cb/sandybridge.h"
 #include "../cb/me.h"
+#include "../cb/pch.h"
+#include "../cb/chip.h"
 
 #include <delay.h>
+#include <device/device.h>
 #include <device/pci_ops.h>
+#include <southbridge/intel/common/pmbase.h>
 #include <static.h>
 #include <cpu/x86/msr.h>
 #include <string.h>
@@ -53,6 +59,56 @@ void system_reset(void) {
     outb(0xCF9, 0x06);
     for (;;)
         __asm__ volatile ("cli; hlt");
+}
+
+void full_reset(void) {
+    system_reset();
+}
+
+/* PMBASE-хелперы (адаптировано из coreboot southbridge/intel/common/pmbase.c,
+ * путь __SIMPLE_DEVICE__: PMBASE читаем из LPC 0:31.0 каждый раз) */
+u16 lpc_get_pmbase(void) {
+    return (u16)(pci_read_config16(PCI_DEV(0, 0x1f, 0), 0x40) & 0xfffc);
+}
+
+void write_pmbase8(const u8 addr, const u8 val) {
+    outb((u16)(lpc_get_pmbase() + addr), val);
+}
+
+void write_pmbase16(const u8 addr, const u16 val) {
+    outw((u16)(lpc_get_pmbase() + addr), val);
+}
+
+void write_pmbase32(const u8 addr, const u32 val) {
+    outl((u16)(lpc_get_pmbase() + addr), val);
+}
+
+u8 read_pmbase8(const u8 addr) {
+    return inb((u16)(lpc_get_pmbase() + addr));
+}
+
+u16 read_pmbase16(const u8 addr) {
+    return inw((u16)(lpc_get_pmbase() + addr));
+}
+
+u32 read_pmbase32(const u8 addr) {
+    return inl((u16)(lpc_get_pmbase() + addr));
+}
+
+/* нет devicetree: один «включённый» девайс с пустым конфигом southbridge */
+static struct southbridge_intel_bd82x6x_config sb_cfg;
+static struct device sb_dev = { .enabled = 1, .chip_info = &sb_cfg };
+
+const struct device *pcidev_on_root(u8 dev, u8 fn) {
+    (void)dev;
+    (void)fn;
+    return &sb_dev;
+}
+
+/* coreboot common/early_smbus.c: у нас — наш smbus_init (BAR 0x400, HOSTC) */
+void enable_smbus(void) {
+    struct smbus sm;
+    smbus_init(&sm);
 }
 
 /* udelay по TSC: частота = max non-turbo ratio (MSR_PLATFORM_INFO 0xCE, биты 15:8) * 100 МГц.
@@ -221,39 +277,31 @@ int x230_raminit(void) {
 
     dbg_puts("raminit: start\n");
 
-    /* фиксированные BAR-ы northbridge (coreboot sandybridge_setup_bars) */
-    pci_write_config32(HOST_BRIDGE, EPBAR, CB_EPBAR | 1);
-    pci_write_config32(HOST_BRIDGE, EPBAR + 4, 0);
-    pci_write_config32(HOST_BRIDGE, MCHBAR, CB_MCHBAR | 1);
-    pci_write_config32(HOST_BRIDGE, MCHBAR + 4, 0);
-    pci_write_config32(HOST_BRIDGE, DMIBAR, CB_DMIBAR | 1);
-    pci_write_config32(HOST_BRIDGE, DMIBAR + 4, 0);
-
-    /* IGD: UMA 32M + GTT 2M (как в логе coreboot X230: 42M stolen) */
-    u16 ggc = pci_read_config16(HOST_BRIDGE, GGC);
-    ggc = (u16)((ggc & ~0x00F8) | ((2 + 1) << 3));
-    ggc = (u16)((ggc & ~0x0300) | (2 << 8));
-    ggc = (u16)(ggc & ~0x0002);
-    pci_write_config16(HOST_BRIDGE, GGC, ggc);
+    /* как coreboot romstage до raminit */
+    early_pch_init();               /* LPC decode, BARs (RCBA/PMBASE/GPIOBASE), GbE, GPIO, SMBus */
+    systemagent_early_init();       /* BARs northbridge, PAM, VT-d, графика (GGC: 32M UMA+2M GTT), PEG */
 
     mchbar_setbits32(SAPMCTL, 1 << 0);
 
-    if (smbus_init(&sm)) {
-        dbg_puts("raminit: smbus нет\n");
-        return -1;
-    }
+    intel_early_me_init();
+    me_uma_size = intel_early_me_uma_size();
 
     wait_txt_clear();
     wrmsr(0x2e6, (msr_t){ .lo = 0, .hi = 0 });
 
     if ((pci_read_config16(SOUTHBRIDGE, 0xa2) & 0xa0) == 0x20 && mchbar_read32(SSKPD)) {
         mchbar_write32(SSKPD, 0);
-        system_reset();                 /* как coreboot: для чистого старта нужен сброс */
+        system_reset();             /* как coreboot: для чистого старта нужен сброс */
     }
 
-    /* ранние PCH/DMI/thermal (early_pch_init_native и др.) — шаг 5b, не портированы */
-    intel_early_me_init();
-    me_uma_size = intel_early_me_uma_size();
+    early_pch_init_native();
+    early_init_dmi();
+    early_thermal_init();
+
+    if (smbus_init(&sm)) {
+        dbg_puts("raminit: smbus нет\n");
+        return -1;
+    }
 
     memset(&ctrl, 0, sizeof(ctrl));
     memset(spds, 0, sizeof(spds));

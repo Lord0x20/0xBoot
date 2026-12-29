@@ -6,6 +6,9 @@
 
 struct device {
     u8 enabled;
+    void *chip_info;
 };
+
+const struct device *pcidev_on_root(u8 dev, u8 fn);
 
 #endif
