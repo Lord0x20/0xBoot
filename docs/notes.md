@@ -121,6 +121,20 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
 - qemu: -serial file:build/serial.log. ядро видит acpi_rsdp_addr, но пишет
   "ACPI: Unable to enable ACPI": нет FADT/DSDT — это шаг 6.
 
+## e820 из DRAM (шаг 4 поддержки железа)
+
+- `src/e820.c`: `e820_add`, `e820_low` (0..639K, 640K..1M, 1M..0x3F0000, наши ACPI 0x3F0000..0x3F0FFF),
+  `e820_flat` (q35: low + 1M..ram_top), `e820_ivb_layout(total_mb)` + `e820_ivb`.
+- ivb (по логу 2×8GB board-status 4.0-6522): usable ниже 4G до 0xC0000000 (3072M),
+  stolen 42M (TSEG 8 + GTT 2 + UMA 32) -> TOLUD 0xC2A00000, ME-UMA 32M, остаток выше 4G
+  (13238M -> TOUUD 0x43B600000 как в логе). Малая память (<= 3G+74M): всё ниже 4G,
+  usable = total-42M, above4g=0. 4+4GB: 3G low / 42M дыра / 5046M above.
+  (2M reserved на 0x20000000/0x40000000 из лога — coreboot-специфика, не моделируем;
+  настоящие TOLUD/TOUUD подтвердит raminit, шаг 5.)
+- `board.h`: + `board_e820(m, max)`; q35 -> e820_flat(CMOS), x230 -> e820_ivb(сумма SPD).
+  `board_ram_top()` x230 = usable_low_end (initrd/ядро кладутся под 0xC0000000).
+- тесты: `tools/test_e820.py` (host: 16GB==лог, 8GB, 2GB) + те же 3 кейса в selftest.
+
 ## Регистровая модель таймингов MC (шаг 3 поддержки железа)
 
 `src/raminit_calc.c/.h` — чистая математика из coreboot (GPL-2.0-only, шапка со ссылками):

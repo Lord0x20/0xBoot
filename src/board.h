@@ -2,6 +2,7 @@
 #define BOARD_H
 
 #include "io.h"
+#include "e820.h"
 
 /* всё, что отличает одну плату от другой; ядро (src/) знает только это */
 struct board {
@@ -17,7 +18,8 @@ struct board {
 extern const struct board board;
 
 int  board_init(void);        /* PCH-минимум: HPET, PM; на железе сюда же raminit */
-u32  board_ram_top(void);     /* RAM ниже 4G */
+int  board_e820(struct e820_entry *m, u32 max);
+u32  board_ram_top(void);     /* RAM ниже 4G (куда класть initrd/ядро) */
 u64  board_ram_above4g(void); /* RAM выше 4G */
 
 #endif

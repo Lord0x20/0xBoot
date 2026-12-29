@@ -39,3 +39,5 @@
       с coreboot ddr3.c, selftest на векторах (4GB/8GB 2R, 4GB 1R)
 - [x] поддержка железа, шаг 3/7: регистровая модель таймингов MC (raminit_calc):
       циклы + DBP/RAP/OTHP/DTP/RFTP/SRFT == логи coreboot X230 — `make check`
+- [x] поддержка железа, шаг 4/7: e820 из DRAM для ivb (3G low, 42M дыра, above4G;
+      TOLUD/TOUUD как в логе X230), board_e820 — host-тесты + selftest

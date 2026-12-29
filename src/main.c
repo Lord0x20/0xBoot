@@ -111,7 +111,7 @@ void main(void) {
 
     u32 top = board_ram_top();
     struct e820_entry map[8];
-    u32 ne = e820_build(map, 8, top, board_ram_above4g());
+    u32 ne = (u32)board_e820(map, 8);
     e820_print(map, ne);
 
     struct ahci a;

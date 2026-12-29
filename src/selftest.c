@@ -151,7 +151,7 @@ void selftest(struct smbus *s) {
 
     /* e820: qemu -m 128M, 0x3F1000 — reserved под ACPI-таблицы */
     struct e820_entry map[8];
-    u32 ne = e820_build(map, 8, board_ram_top(), board_ram_above4g());
+    u32 ne = (u32)board_e820(map, 8);
     ok(&fails, ne == 5 &&
                map[2].type == E820_USABLE && map[2].base == 0x100000 &&
                map[2].len == 0x2F0000 &&
@@ -159,6 +159,30 @@ void selftest(struct smbus *s) {
                map[4].type == E820_USABLE && map[4].base == 0x3F1000 &&
                map[4].base + map[4].len == board_ram_top(),
        "e820: 5 записей, ACPI reserved");
+
+    /* e820 ivb: 2×8GB как в логе coreboot, 4+4GB, малая память */
+    struct e820_entry mi[8];
+    struct ivb_mem mm;
+    u32 ni = e820_ivb(mi, 8, 16384);
+    ok(&fails, ni == 7 &&
+               mi[4].type == E820_USABLE && mi[4].base == 0x3F1000 &&
+               mi[4].base + mi[4].len == 0xC0000000ull &&
+               mi[5].type == E820_RESERVED && mi[5].base == 0xC0000000ull &&
+               mi[5].len == (42ull << 20) &&
+               mi[6].type == E820_USABLE && mi[6].base == 0x100000000ull &&
+               mi[6].len == (13238ull << 20) &&
+               mi[4].base + mi[4].len + mi[5].len == 0xC2A00000ull &&
+               mi[6].base + mi[6].len == 0x43B600000ull,
+       "e820 ivb 2x8GB: TOLUD 0xc2a00000, above 13238M (лог)");
+
+    e820_ivb_layout(8192, &mm);
+    ok(&fails, mm.usable_low_end == 0xC0000000ull &&
+               mm.stolen == (42ull << 20) && mm.above4g == (5046ull << 20),
+       "e820 ivb 4+4GB: 3G low + 42M дыра + 5046M above");
+    e820_ivb_layout(2048, &mm);
+    ok(&fails, mm.usable_low_end == (2006ull << 20) &&
+               mm.above4g == 0,
+       "e820 ivb 2GB: всё ниже 4G, без above");
 
     /* ahci: диск из build/disk.img */
     struct ahci a;

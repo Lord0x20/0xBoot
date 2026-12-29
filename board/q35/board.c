@@ -19,6 +19,10 @@ int board_init(void) {
     return 0;
 }
 
+int board_e820(struct e820_entry *m, u32 max) {
+    return (int)e820_flat(m, max, board_ram_top(), board_ram_above4g());
+}
+
 static u8 cmos_read(u8 reg) {
     outb(0x70, reg);
     return inb(0x71);

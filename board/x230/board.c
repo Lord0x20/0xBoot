@@ -1,5 +1,5 @@
 /* ThinkPad X230: то, что известно без железа.
- * raminit/TOLUD — шаги 4-5; здесь честная оценка по SPD. */
+ * raminit — шаг 5; раскладка памяти — из лога coreboot (e820_ivb_layout). */
 #include "board.h"
 #include "pch.h"
 #include "smbus.h"
@@ -14,12 +14,6 @@ const struct board board = {
     .log_flash = 0xBE0000,      /* верхний чип, offset 0x3E0000 */
     .log_map = 0xFFFE0000,
 };
-
-int board_init(void) {
-    pch_hpet_enable();
-    pch_pm_init();
-    return 0;
-}
 
 static u64 spd_total_mb(void) {
     struct smbus sm;
@@ -37,14 +31,26 @@ static u64 spd_total_mb(void) {
     return total;
 }
 
-/* до raminit: ниже 4G считаем до 0xC0000000, остаток — выше 4G.
- * настоящие TOLUD/TOUUD даст инит памяти. */
+int board_init(void) {
+    pch_hpet_enable();
+    pch_pm_init();
+    return 0;
+}
+
+int board_e820(struct e820_entry *m, u32 max) {
+    return (int)e820_ivb(m, max, spd_total_mb());
+}
+
+/* до raminit: низ — 3G (или меньше при малой памяти), stolen/TOLUD и above4G —
+ * из e820_ivb_layout; настоящие TOLUD/TOUUD подтвердит инит памяти. */
 u32 board_ram_top(void) {
-    u64 all = spd_total_mb() << 20;
-    return (u32)(all < 0xC0000000ull ? all : 0xC0000000ull);
+    struct ivb_mem mm;
+    e820_ivb_layout(spd_total_mb(), &mm);
+    return (u32)mm.usable_low_end;
 }
 
 u64 board_ram_above4g(void) {
-    u64 all = spd_total_mb() << 20;
-    return all > 0xC0000000ull ? all - 0xC0000000ull : 0;
+    struct ivb_mem mm;
+    e820_ivb_layout(spd_total_mb(), &mm);
+    return mm.above4g;
 }
