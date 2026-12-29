@@ -121,6 +121,29 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
 - qemu: -serial file:build/serial.log. ядро видит acpi_rsdp_addr, но пишет
   "ACPI: Unable to enable ACPI": нет FADT/DSDT — это шаг 6.
 
+## SPD-векторы X230 (шаг 2 поддержки железа)
+
+- `test/spd/*.hex` (256Б), собраны `tools/mkvectors.py`:
+  - `x230-4gb-2r` — профиль из реального лога coreboot-4.0-6558 (2014-08-03, cbmem
+    log с sugarlabs): 4096MB 2R x8, row 15, col 10, CL5..11, tRFC 160, tCK 1.25,
+    tAA/tRCD/tRP 13.125 (FTB!), tRAS 35, tRC 48.125, tWR 15, tRRD 6, tWTR/tRTP 7.5, tFAW 30.
+  - `x230-8gb-2r` — board-status lenovo/x230/4.0-6522-ge0ceac3 (2014-07-28):
+    8192MB 2R, row 16, CL6..11, tRFC 260, остальное то же.
+  - `x230-4gb-1r` — синтетика: 1R, CL4..11, tAA 13.75 без FTB-поправки.
+- в логах только декодированные поля; байты собраны так, чтобы coreboot-овский
+  `spd_decode_ddr3` выдал ровно их. сверено на хосте: coreboot src/device/dram/ddr3.c
+  (обрезан до decode) + ddr_common.c, с шимами в /tmp — вывод 1-в-1 с логами и нашим
+  декодером. байт 9 = 0x51 -> ftb=(0x50<<4)/1=1280; spd[35..37]=-125 -> adj=-160
+  (1/256 нс): 13.75-0.625=13.125.
+- в прошивке: `tools/spd2c.py test/spd/*.hex -> build/spd_vec.h`; selftest гоняет
+  3 вектора (все поля + план 1600/cl11), транспорт — запись 4gb-2r в EEPROM 0x50 и чтение
+  назад, crc-битфлип. в src/ имена векторов без "x230" (test_split следит).
+- `tools/test_spd.py`: независимый CRC-16 + спот-чеки байт по каждому вектору.
+- из тех же логов (на будущее, шаг 4-5): 2x8GB i5-3360M -> TOLUD 0xc2a00000,
+  TOUUD 0x43b600000; e820 coreboot: RAM 0..0x9ffff, 1M..0x1fffffff, 0x20200000..0x3fffffff,
+  0x40200000..0xbfecffff, 0x100000000..0x43b5fffff; 0x20000000/0x40000000 2M reserved.
+  coreboot ставит PCIEXBAR=0xf0000000 (64M) — у нас 0xe0000000 (256M) и ABAR 0xf0000000.
+
 ## разрез core/board (шаг 1 поддержки железа)
 
 - `src/board.h`: `struct board { name; pci_io_lo/hi; pci_mem_lo/hi; log_flash; log_map }`

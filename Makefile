@@ -4,7 +4,7 @@ OBJCOPY := objcopy
 
 CFLAGS  := -m64 -O2 -Wall -Wextra -ffreestanding -fno-pic -fno-pie \
            -fno-stack-protector -fno-builtin -mno-red-zone \
-           -fno-asynchronous-unwind-tables -mcmodel=large -Isrc
+           -fno-asynchronous-unwind-tables -mcmodel=large -Isrc -Ibuild
 
 BOARD   ?= q35
 ifeq ($(BOARD),q35)
@@ -35,6 +35,13 @@ $(OUT)/%.o: src/%.c $(HDRS)
 $(OUT)/board.o: $(BOARDSRC) $(HDRS)
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -c $< -o $@
+
+# векторы SPD из test/spd/*.hex -> build/spd_vec.h (для selftest)
+build/spd_vec.h: test/spd/*.hex tools/spd2c.py
+	@mkdir -p build
+	python3 tools/spd2c.py test/spd/*.hex > $@
+
+$(OUT)/selftest.o build-test/selftest.o: build/spd_vec.h
 
 $(OUT)/0xboot.elf: $(OBJS) src/link.ld
 	$(LD) -T src/link.ld -nostdlib -o $@ $(OBJS)

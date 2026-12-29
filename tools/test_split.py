@@ -29,7 +29,8 @@ class Split(unittest.TestCase):
         for name in sorted(os.listdir(SRC)):
             if not name.endswith((".c", ".h", ".S")):
                 continue
-            text = open(os.path.join(SRC, name), encoding="utf-8", errors="replace").read()
+            with open(os.path.join(SRC, name), encoding="utf-8", errors="replace") as f:
+                text = f.read()
             for rx, what in FORBIDDEN:
                 m = rx.search(text)
                 if m:
