@@ -5,7 +5,7 @@
 #include "smbus.h"
 #include "dram.h"
 #include "memtest.h"
-#include "pch.h"
+#include "board.h"
 #include "e820.h"
 #include "acpi.h"
 #include "ahci.h"
@@ -73,7 +73,9 @@ void main(void) {
     int have_spi, have_smbus;
 
     dbg_puts("0xBoot\n");
-    dbg_puts("long mode ok\n");
+    dbg_puts("board: ");
+    dbg_puts(board.name);
+    dbg_puts("\n");
 
     have_spi = spi_init(&spi) == 0;
     if (have_spi) {
@@ -94,8 +96,7 @@ void main(void) {
     if (have_smbus)
         dram_scan(&sm);
 
-    pch_hpet_enable();
-    pch_pm_init();
+    board_init();
     acpi_build();
     int nt = acpi_verify();
     if (nt >= 0) {
@@ -108,14 +109,15 @@ void main(void) {
         dbg_puts("\n");
     }
 
+    u32 top = board_ram_top();
     struct e820_entry map[8];
-    u32 ne = e820_build(map, 8);
+    u32 ne = e820_build(map, 8, top, board_ram_above4g());
     e820_print(map, ne);
 
     struct ahci a;
     if (ahci_report(&a) == 0) {
         /* при удаче не возвращается: прыжок в ядро */
-        linux_boot(&a, map, ne, e820_ram_top());
+        linux_boot(&a, map, ne, top);
     }
 
     if (memtest(0x400000, 0x100000) == 0)

@@ -8,9 +8,13 @@
 
 ## сборка и запуск
 
-    make          # build/0xboot.rom, 4 МБ
+    make          # build/0xboot.rom (BOARD=q35), 4 МБ
     make run      # QEMU q35, debugcon в stdout
     make test     # selftest-сборка: spd/smbus/план/memtest, ищет "selftest PASS"
+    make check    # test + host-тесты (unittest) + сборка BOARD=x230 (build-x230/)
+
+платы: `board/q35/` (QEMU, эталон) и `board/x230/` (реальное железо, `BOARD=x230`).
+в `src/` плат-специфики нет — это проверяет `tools/test_split.py`.
 
 ## статус
 

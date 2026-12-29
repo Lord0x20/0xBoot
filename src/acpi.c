@@ -3,6 +3,7 @@
  */
 #include "acpi.h"
 #include "dbg.h"
+#include "board.h"
 #include "pch.h"
 #include "util.h"
 
@@ -164,12 +165,31 @@ static const u8 dsdt_aml[] = {
     0x10, 0x79, 0x00,
 };
 
+/* смещения полей _CRS внутри dsdt_aml (tools/mkdsdt.py) */
+#define AML_IO_MIN  77
+#define AML_IO_MAX  79
+#define AML_IO_LEN  83
+#define AML_MEM_MIN 95
+#define AML_MEM_MAX 99
+#define AML_MEM_LEN 107
+
 static void build_dsdt(void) {
-    u8 t[128];
+    u8 t[256];
     u32 len = 36 + (u32)sizeof(dsdt_aml);
+    u8 *aml = t + 36;
+
     memset(t, 0, sizeof(t));
     hdr(t, "DSDT", len, 2);
-    memcpy(t + 36, dsdt_aml, sizeof(dsdt_aml));
+    memcpy(aml, dsdt_aml, sizeof(dsdt_aml));
+
+    /* окна PCI0._CRS — из board */
+    put16(aml + AML_IO_MIN, (u16)board.pci_io_lo);
+    put16(aml + AML_IO_MAX, (u16)board.pci_io_hi);
+    put16(aml + AML_IO_LEN, (u16)(board.pci_io_hi - board.pci_io_lo + 1));
+    put32(aml + AML_MEM_MIN, board.pci_mem_lo);
+    put32(aml + AML_MEM_MAX, board.pci_mem_hi);
+    put32(aml + AML_MEM_LEN, board.pci_mem_hi - board.pci_mem_lo + 1);
+
     fix_csum(t, len);
     memcpy((void *)(unsigned long)DSDT_ADDR, t, len);
 }

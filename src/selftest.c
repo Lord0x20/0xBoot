@@ -11,6 +11,7 @@
 #include "dram.h"
 #include "memtest.h"
 #include "pch.h"
+#include "board.h"
 #include "e820.h"
 #include "acpi.h"
 #include "ahci.h"
@@ -97,17 +98,21 @@ void selftest(struct smbus *s) {
 
     ok(&fails, memtest(0x400000, 0x100000) == 0, "memtest 1M");
 
-    /* pch: ecam + hpet */
+    /* board: q35 */
+    ok(&fails, board.name[0] == 'q' && board.name[1] == '3' &&
+               board.name[2] == '5' && board.name[3] == 0, "board q35");
+    ok(&fails, board_ram_top() == (128u << 20), "board_ram_top 128M (q35)");
+    ok(&fails, board.log_flash == 0, "board: spi-лога нет");
+
+    /* pch: ecam + hpet + pm */
     ok(&fails, pch_ecam() == 0xE0000000ull, "ecam 0xE0000000");
     u32 ecam_vd = *(volatile u32 *)(unsigned long)(0xE0000000u + (31u << 15) + (2u << 12));
     ok(&fails, (ecam_vd & 0xFFFF) == 0x8086, "ecam видит ahci (8086)");
 
-    pch_hpet_enable();
+    board_init();
     u32 hpet_id = *(volatile u32 *)(unsigned long)HPET_BASE;
     ok(&fails, hpet_id != 0 && hpet_id != 0xFFFFFFFFu, "hpet отвечает");
 
-    /* acpi: pm init + таблицы */
-    pch_pm_init();
     ok(&fails, (inw(PCH_PMBASE + 4) & 1) != 0, "pm: SCI_EN взведён");
     acpi_build();
     int nt = acpi_verify();
@@ -115,13 +120,13 @@ void selftest(struct smbus *s) {
 
     /* e820: qemu -m 128M, 0x3F1000 — reserved под ACPI-таблицы */
     struct e820_entry map[8];
-    u32 ne = e820_build(map, 8);
+    u32 ne = e820_build(map, 8, board_ram_top(), board_ram_above4g());
     ok(&fails, ne == 5 &&
                map[2].type == E820_USABLE && map[2].base == 0x100000 &&
                map[2].len == 0x2F0000 &&
                map[3].type == E820_RESERVED && map[3].base == 0x3F0000 &&
                map[4].type == E820_USABLE && map[4].base == 0x3F1000 &&
-               map[4].base + map[4].len == e820_ram_top(),
+               map[4].base + map[4].len == board_ram_top(),
        "e820: 5 записей, ACPI reserved");
 
     /* ahci: диск из build/disk.img */

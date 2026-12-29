@@ -4,44 +4,60 @@ OBJCOPY := objcopy
 
 CFLAGS  := -m64 -O2 -Wall -Wextra -ffreestanding -fno-pic -fno-pie \
            -fno-stack-protector -fno-builtin -mno-red-zone \
-           -fno-asynchronous-unwind-tables -mcmodel=large
+           -fno-asynchronous-unwind-tables -mcmodel=large -Isrc
+
+BOARD   ?= q35
+ifeq ($(BOARD),q35)
+OUT     := build
+else
+OUT     := build-$(BOARD)
+endif
 
 SRCS    := reset start spi log dbg smbus spd dram memtest pch e820 acpi ahci \
            fat linux linux_enter reboot util selftest
-OBJS    := $(addprefix build/,$(addsuffix .o,$(SRCS))) build/main.o
-TOBJS   := $(addprefix build-test/,$(addsuffix .o,$(SRCS))) build-test/main.o
+OBJS    := $(addprefix $(OUT)/,$(addsuffix .o,$(SRCS))) $(OUT)/board.o $(OUT)/main.o
+TOBJS   := $(addprefix build-test/,$(addsuffix .o,$(SRCS))) build-test/board.o build-test/main.o
 HDRS    := $(wildcard src/*.h)
+BOARDSRC := board/$(BOARD)/board.c
 KERNEL  ?= /boot/vmlinuz-linux
 DISK    := build/disk.img
 
-all: build/0xboot.rom
+all: $(OUT)/0xboot.rom
 
-build/%.o: src/%.S
-	@mkdir -p build
+$(OUT)/%.o: src/%.S
+	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-build/%.o: src/%.c $(HDRS)
-	@mkdir -p build
+$(OUT)/%.o: src/%.c $(HDRS)
+	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-build/0xboot.elf: $(OBJS) src/link.ld
+$(OUT)/board.o: $(BOARDSRC) $(HDRS)
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(OUT)/0xboot.elf: $(OBJS) src/link.ld
 	$(LD) -T src/link.ld -nostdlib -o $@ $(OBJS)
 
-build/0xboot.bin: build/0xboot.elf
+$(OUT)/0xboot.bin: $(OUT)/0xboot.elf
 	$(OBJCOPY) -O binary $< $@
 
 # 64k кода кладём в конец 4M образа: offset 0x3F0000 = 1008 * 4k
-build/0xboot.rom: build/0xboot.bin
+$(OUT)/0xboot.rom: $(OUT)/0xboot.bin
 	truncate -s 4M $@
 	dd if=$< of=$@ bs=4k seek=1008 conv=notrunc status=none
 
-# --- selftest-сборка: те же исходники + -DSELFTEST (main зовёт selftest) ---
+# --- selftest-сборка: q35 + -DSELFTEST (main зовёт selftest) ---
 
 build-test/%.o: src/%.S
 	@mkdir -p build-test
 	$(CC) $(CFLAGS) -DSELFTEST -c $< -o $@
 
 build-test/%.o: src/%.c $(HDRS)
+	@mkdir -p build-test
+	$(CC) $(CFLAGS) -DSELFTEST -c $< -o $@
+
+build-test/board.o: board/q35/board.c $(HDRS)
 	@mkdir -p build-test
 	$(CC) $(CFLAGS) -DSELFTEST -c $< -o $@
 
@@ -63,6 +79,12 @@ test: build-test/0xboot.rom $(DISK)
 	ALLOW_RESET=1 tools/run-qemu.sh build-test/0xboot.rom | tee build/test.log
 	@grep -q "selftest PASS" build/test.log || { echo "selftest: нет PASS" >&2; exit 1; }
 
+# всё сразу: q35 selftest + host-тесты + сборка под x230
+check: test
+	python3 -m unittest discover -s tools -p 'test_*.py'
+	$(MAKE) BOARD=x230
+	@test "$$(stat -c%s build-x230/0xboot.rom)" = "4194304" && echo "x230 rom: 4M ok"
+
 # initramfs: статический /init без libc, только ioperm + outb в qemu-порты
 build/init: test/init.c
 	@mkdir -p build
@@ -81,6 +103,6 @@ $(DISK): $(KERNEL) build/initrd.img tools/mkdisk.sh
 	tools/mkdisk.sh $(KERNEL) build/initrd.img $@
 
 clean:
-	rm -rf build build-test
+	rm -rf build build-test build-*
 
-.PHONY: all run test clean
+.PHONY: all run test check clean

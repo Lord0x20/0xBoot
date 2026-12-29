@@ -121,6 +121,22 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
 - qemu: -serial file:build/serial.log. ядро видит acpi_rsdp_addr, но пишет
   "ACPI: Unable to enable ACPI": нет FADT/DSDT — это шаг 6.
 
+## разрез core/board (шаг 1 поддержки железа)
+
+- `src/board.h`: `struct board { name; pci_io_lo/hi; pci_mem_lo/hi; log_flash; log_map }`
+  + `board_init()` (PCH: HPET/PM), `board_ram_top()`, `board_ram_above4g()`.
+- `board/q35/board.c`: CMOS-детект памяти (бывший e820.c), лога нет (log_flash=0), окна PCI 0xd00..0xffff / 0x80000000..0xfebfffff.
+- `board/x230/board.c`: log_flash=0xBE0000, log_map=0xFFFE0000; ram_top/above4g пока
+  оценка по SPD (ниже 4G до 0xC0000000), TOLUD уточнить после raminit.
+- `src/e820.c`: `e820_build(m, max, ram_top, above4g)` — только раскладка, без источника.
+- `src/acpi.c`: окна PCI0._CRS патчатся в dsdt_aml по фикс. смещениям (77/79/83 io,
+  95/99/107 mem — см. tools/mkdsdt.py) из board.
+- `src/log.c`: адреса breadcrumb-сектора из board.
+- Makefile: `BOARD ?= q35`, `OUT = build | build-$(BOARD)`; `make check` = test +
+  `python3 -m unittest discover -s tools` (tools/test_split.py: в src/ нет x230/CMOS/
+  адресов лога) + `make BOARD=x230` (4M rom).
+- попутно: build_dsdt() лил 195 байт DSDT в t[128] — стек переполнялся; t[256].
+
 ## ACPI mode + FADT/FACS/DSDT + reboot (шаг 6)
 
 - PM: LPC 0:31.0 cfg 0x40 PMBASE = 0x600|1; cfg 0x44 ACPI_CTRL = 0x80 (ACPI_EN, SCI=IRQ9);

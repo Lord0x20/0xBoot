@@ -1,4 +1,4 @@
-/* PCH SPI, hardware sequencing. Адреса — сквозные по обоим чипам X230:
+/* PCH SPI, hardware sequencing. Адресация сквозная по чипам на шине:
  * 8 МБ нижний (0x000000-0x7FFFFF) + 4 МБ верхний (0x800000-0xBFFFFF).
  * offsets/биты — ICH9/7-series SPI, сверено с coreboot common/spi.c.
  */

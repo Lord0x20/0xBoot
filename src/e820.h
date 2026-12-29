@@ -12,9 +12,7 @@ struct e820_entry {
 #define E820_USABLE   1
 #define E820_RESERVED 2
 
-u32 e820_ram_top(void);         /* RAM ниже 4G по CMOS (Bochs/QEMU layout) */
-u64 e820_ram_above4g(void);
-u32 e820_build(struct e820_entry *m, u32 max);
+u32 e820_build(struct e820_entry *m, u32 max, u32 ram_top, u64 ram_above4g);
 void e820_print(const struct e820_entry *m, u32 n);
 
 #endif
