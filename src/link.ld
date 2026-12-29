@@ -1,6 +1,13 @@
 /* 0xBoot — ThinkPad X230 (Ivy Bridge / QM77)
  * 4 МБ образ = верхний BIOS-чип, мапится в 0xFFC00000..0xFFFFFFFF.
- * 0xFFFF0000..0xFFFFFFFF — топовое 64k окно, в нём код и reset.
+ *
+ * Раскладка:
+ *   0xFFC80000..  основной код/rodata/data (низ 4M региона, с запасом под порт raminit)
+ *   0x1F0000      .bss (writable статики: пока фикс. адрес в RAM — стек 0x200000 рядом;
+ *                 с CAR в шаге 5b переедет в cache-as-RAM окно)
+ *   0xFFFFE000    GDT (видна из real mode через CS base 0xFFFF0000)
+ *   0xFFFFF000    early-стабы 16/32 бит (в том же 64k окне)
+ *   0xFFFFFFF0    reset-вектор
  */
 
 OUTPUT_FORMAT("elf64-x86-64")
@@ -8,11 +15,9 @@ OUTPUT_ARCH(i386:x86-64)
 
 SECTIONS
 {
-    . = 0xFFFF0000;
+    . = 0xFFC80000;
 
     .text : {
-        *(.text.16)
-        *(.text.32)
         *(.text.64)
         *(.text .text.*)
     }
@@ -21,19 +26,27 @@ SECTIONS
 
     .data : { *(.data .data.*) }
 
-    /* до DRAM init никаких глобалов: .data/.bss лежат в ROM-маппинге */
-    .bss : { *(.bss .bss.*) *(COMMON) }
-    ASSERT(SIZEOF(.bss) == 0, "глобалы нельзя: только стек и локальные")
+    /* writable-статики (ssq_count в raminit_iosav.c): только когда есть RAM */
+    .bss 0x1F0000 (NOLOAD) : {
+        *(.bss .bss.*)
+        *(COMMON)
+    }
+    ASSERT(SIZEOF(.bss) <= 0x8000, "bss не влез под стек 0x200000")
 
-    /* GDT в фиксированной точке окна: из real mode её видно только
-     * через CS (base 0xFFFF0000) + 16-битный offset. */
     . = 0xFFFFE000;
     .gdt : { KEEP(*(.gdt)) }
+
+    . = 0xFFFFF000;
+    .early : {
+        KEEP(*(.early.16))
+        KEEP(*(.early.32))
+    }
+    ASSERT(. <= 0xFFFFFFF0, "early-стабы не влезли в верхнее 64k окно")
 
     . = 0xFFFFFFF0;
     .reset : { KEEP(*(.reset)) }
 
     ASSERT(. == 0x100000000, "reset-секция должна заканчиваться ровно на 4G")
-    ASSERT(_start16 == 0xFFFF0000, "reset.S хардкодит этот адрес")
+    ASSERT(_start16 == 0xFFFFF000, "reset.S хардкодит этот адрес")
     ASSERT(_reset == 0xFFFFFFF0, "reset.S хардкодит этот адрес")
 }

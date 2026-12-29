@@ -1,12 +1,14 @@
 #ifndef IO_H
 #define IO_H
 
-typedef unsigned char      u8;
-typedef unsigned short     u16;
-typedef unsigned int       u32;
-typedef unsigned long long u64;
-typedef signed char        s8;
-typedef int                s32;
+#include <stdint.h>
+
+typedef uint8_t  u8;
+typedef uint16_t u16;
+typedef uint32_t u32;
+typedef uint64_t u64;
+typedef int8_t   s8;
+typedef int32_t  s32;
 
 static inline void outb(u16 port, u8 v) {
     __asm__ volatile ("outb %0, %1" : : "a"(v), "Nd"(port));

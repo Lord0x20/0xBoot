@@ -15,10 +15,19 @@ endif
 
 SRCS    := reset start spi log dbg smbus spd dram memtest raminit_calc pch e820 \
            acpi ahci fat linux linux_enter reboot util selftest
-OBJS    := $(addprefix $(OUT)/,$(addsuffix .o,$(SRCS))) $(OUT)/board.o $(OUT)/main.o
+ifeq ($(BOARD),x230)
+CB_SRCS := raminit_common raminit_native raminit_iosav raminit_shared raminit_tables \
+           ddr3 ddr_common
+CB_OBJS := $(addprefix $(OUT)/cb_,$(addsuffix .o,$(CB_SRCS))) $(OUT)/raminit.o
+endif
+OBJS    := $(addprefix $(OUT)/,$(addsuffix .o,$(SRCS))) $(OUT)/board.o $(OUT)/main.o $(CB_OBJS)
 TOBJS   := $(addprefix build-test/,$(addsuffix .o,$(SRCS))) build-test/board.o build-test/main.o
 HDRS    := $(wildcard src/*.h)
 BOARDSRC := board/$(BOARD)/board.c
+CBFLAGS := -Iboard/x230/cb -Iboard/x230/cb/include $(CFLAGS) \
+           -Wno-unused-parameter -Wno-sign-compare -Wno-unused-but-set-variable
+CB_HDRS := $(wildcard board/x230/cb/*.h) $(wildcard board/x230/cb/include/*.h) \
+           $(wildcard board/x230/cb/include/*/*.h)
 KERNEL  ?= /boot/vmlinuz-linux
 DISK    := build/disk.img
 
@@ -36,6 +45,16 @@ $(OUT)/board.o: $(BOARDSRC) $(HDRS)
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+# вендоренный raminit coreboot (только BOARD=x230): шимы идут ПЕРЕД -Isrc,
+# чтобы <spd.h>/<string.h> и т.п. брались из cb/include
+$(OUT)/cb_%.o: board/x230/cb/%.c $(CB_HDRS)
+	@mkdir -p $(OUT)
+	$(CC) $(CBFLAGS) -c $< -o $@
+
+$(OUT)/raminit.o: board/x230/raminit.c $(HDRS) board/x230/cb/raminit_common.h
+	@mkdir -p $(OUT)
+	$(CC) $(CBFLAGS) -c $< -o $@
+
 # векторы SPD из test/spd/*.hex -> build/spd_vec.h (для selftest)
 build/spd_vec.h: test/spd/*.hex tools/spd2c.py
 	@mkdir -p build
@@ -52,7 +71,7 @@ $(OUT)/0xboot.bin: $(OUT)/0xboot.elf
 # 64k кода кладём в конец 4M образа: offset 0x3F0000 = 1008 * 4k
 $(OUT)/0xboot.rom: $(OUT)/0xboot.bin
 	truncate -s 4M $@
-	dd if=$< of=$@ bs=4k seek=1008 conv=notrunc status=none
+	dd if=$< of=$@ bs=4k seek=128 conv=notrunc status=none
 
 # --- selftest-сборка: q35 + -DSELFTEST (main зовёт selftest) ---
 
@@ -76,7 +95,7 @@ build-test/0xboot.bin: build-test/0xboot.elf
 
 build-test/0xboot.rom: build-test/0xboot.bin
 	truncate -s 4M $@
-	dd if=$< of=$@ bs=4k seek=1008 conv=notrunc status=none
+	dd if=$< of=$@ bs=4k seek=128 conv=notrunc status=none
 
 run: build/0xboot.rom $(DISK)
 	tools/run-qemu.sh

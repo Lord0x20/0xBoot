@@ -121,6 +121,38 @@ reset: CS.base=0xFFFF0000, EIP=0xFFF0 → jmp rel16 → 0xFFFF0000.
 - qemu: -serial file:build/serial.log. ядро видит acpi_rsdp_addr, но пишет
   "ACPI: Unable to enable ACPI": нет FADT/DSDT — это шаг 6.
 
+## Порт native raminit (шаг 5 поддержки железа)
+
+5a (этот шаг): вендоринг + шимы + сборка + parity-тест.
+- `board/x230/cb/` — из coreboot main (GPL-2.0, шапки на месте): raminit_common.c/.h,
+  raminit_native.c, raminit_iosav.c, raminit_shared.c, raminit_tables.c/.h,
+  sandybridge.h, memmap.h, registers/{mchbar,host_bridge,epbar,dmibar}.h, me.h,
+  ddr3.c (вырезан spd_add_smbios17/cbmem; decode+xmp+crc на месте), ddr_common.c;
+  в include/: device/dram/{ddr3,common}.h, spd.h, model_206ax.h, chip.h — тоже вендор.
+- `board/x230/cb/include/` — шимы: types.h/stdint.h (u8..u64 = uintN_t; CONFIG(x) 0;
+  CONFIG_SMM_TSEG_SIZE 8M), console (printk/printram no-op), device/mmio (readNp берут
+  uintptr_t), pci_ops (PCI_DEV(dev<<3|fn), bus 0; наш pci.h), delay (udelay),
+  static.h (config_of_soc), cpu/{cpu,msr}.h, fixed_bars.h (MCHBAR FED10000, DMIBAR
+  FED18000, EPBAR FED19000), i915.h (пустой struct для chip.h).
+- `board/x230/raminit.c` — обвязка x230_raminit(): BAR-ы + GGC (UMA 32M+GTT 2M),
+  wait_txt_clear, ME UMA (PCI 0:22.0 regs 0x40/0x44), SPD с 0x50/0x51 через наш SMBus,
+  dram_find_spds_ddr3/reinit_ctrl (адаптированы из coreboot raminit.c), вызов
+  try_init_dram_ddr3(ctrl, fast_boot=0, s3=0, me_uma), fallback-выключение канала,
+  хвост: CHANNEL_HASH, set_scrambling_seed, set_normal_operation, final_registers,
+  dram_zones(0). die → dbg+hlt, udelay по TSC (MSR 0xCE), system_reset 0xCF9,
+  get_platform_type → MOBILE, config_of_soc → {max_mem_clock_mhz 800, spd 0x50/0/0x51/0}.
+- линковка изменилась (иначе вендор не влезал в 64k окно): основной код/rodata/data —
+  с 0xFFC80000 (образ с offset 0x80000), .bss (ssq_count) — NOLOAD на 0x1F0000 (RAM;
+  в 5b — CAR), GDT 0xFFFFE000, early-стабы (.early.16/.early.32) 0xFFFFF000,
+  reset 0xFFFFFFF0, reset.S: E9 0D F0 (jmp на EIP 0xF000). Makefile: dd seek=128.
+- тест-прокси: `tools/harness_parity.c` + test_ramcalc.VendorParity — вендоренный
+  dram_timing() на параметрах лога X230 даёт cwl 8, tRCD 11, … tRFC 208, tREFI 6240 и
+  табличные поля 1-в-1 с логом и нашим raminit_calc. `make check`: 14 unittest + selftest
+  + x230 rom 4M ok; q35 run по-прежнему до userspace.
+- НЕ сделано (шаг 5b): early_pch_init_native / early_init_dmi / early_thermal_init
+  (не вендорены), CAR (cache-as-RAM) и переключение стека до main() — без них x230-сборка
+  на железе не стартует; всё в x230-raminit помечено unverified.
+
 ## e820 из DRAM (шаг 4 поддержки железа)
 
 - `src/e820.c`: `e820_add`, `e820_low` (0..639K, 640K..1M, 1M..0x3F0000, наши ACPI 0x3F0000..0x3F0FFF),

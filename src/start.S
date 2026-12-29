@@ -2,7 +2,7 @@
  * адреса зашиты под верхнее 64k окно BIOS-региона (0xFFFF0000..0xFFFFFFFF).
  */
 
-.section .text.16, "ax"
+.section .early.16, "ax"
 .code16
 
 .globl _start16
@@ -26,7 +26,7 @@ _start16:
 
     ljmpl $0x08, $_start32
 
-.section .text.32, "ax"
+.section .early.32, "ax"
 .code32
 
 _start32:

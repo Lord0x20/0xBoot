@@ -112,5 +112,38 @@ class RamCalc(unittest.TestCase):
         self.assertEqual(rc, 1)
 
 
+class VendorParity(unittest.TestCase):
+    """вендоренный coreboot-овский dram_timing() на параметрах лога X230
+    (tools/harness_parity.c + board/x230/cb/*.c) даёт те же циклы и табличные
+    поля, что наш raminit_calc и лог 4.0-6522."""
+    def test_dram_timing_log(self):
+        cb = os.path.join(ROOT, "board/x230/cb")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, "parity")
+            subprocess.run([
+                "gcc", "-O1", "-I" + cb, "-I" + os.path.join(cb, "include"),
+                "-I" + os.path.join(ROOT, "src"),
+                "-Wno-unused-parameter", "-Wno-sign-compare",
+                "-Wno-unused-but-set-variable", "-o", exe,
+                os.path.join(ROOT, "tools", "harness_parity.c"),
+                os.path.join(cb, "raminit_common.c"),
+                os.path.join(cb, "raminit_iosav.c"),
+                os.path.join(cb, "raminit_tables.c"),
+                os.path.join(cb, "raminit_shared.c"),
+            ], check=True, stdout=subprocess.DEVNULL)
+            out = subprocess.run([exe], capture_output=True, text=True, check=True)
+        res = {}
+        for tok in out.stdout.split():
+            if "=" in tok:
+                k, v = tok.split("=", 1)
+                res[k] = int(v, 0)
+        self.assertEqual((res["cwl"], res["trcd"], res["trp"], res["tras"], res["twr"],
+                          res["tfaw"], res["trrd"], res["trtp"], res["twtr"], res["trfc"]),
+                         (8, 11, 11, 28, 12, 24, 5, 6, 6, 208))
+        self.assertEqual((res["trefi"], res["tmod"], res["txsoffset"], res["twlo"],
+                          res["tcke"], res["txpdll"], res["txp"], res["taonpd"]),
+                         (6240, 12, 8, 6, 4, 20, 5, 8))
+
+
 if __name__ == "__main__":
     unittest.main()
