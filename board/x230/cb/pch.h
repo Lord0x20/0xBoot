@@ -468,7 +468,7 @@ void early_usb_init(void);
 #define PM2_CNT		0x50 // mobile only
 #define C3_RES		0x54
 
-#if 1 /* CONFIG(TCO_SPACE_NOT_YET_SPLIT)=y, как в coreboot x230 */
+#if 1 /* CONFIG(TCO_SPACE_NOT_YET_SPLIT)=y, as in the coreboot x230 config */
 #define TCO1_STS	0x64
 #define   TCO_TIMEOUT	(1 << 3)
 #define   DMISCI_STS	(1 << 9)

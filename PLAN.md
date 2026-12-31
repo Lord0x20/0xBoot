@@ -1,54 +1,54 @@
-# План: 0xBoot под ThinkPad X230
+# Plan: 0xBoot for the ThinkPad X230
 
-**Цель:** одно-платная x86-64 прошивка: 16-битный reset → long mode → инит DRAM и PCH → Linux с AHCI-диска. Всё плат-специфичное — в `board/x230/`, остальное generic под будущие порты.
+**Goal:** single-board x86-64 firmware: 16-bit reset -> long mode -> DRAM and PCH init -> Linux from an AHCI disk. All board specifics live in `board/x230/`, the rest is generic for future ports.
 
-**Критерии готовности:**
-- [x] QEMU q35: reset → long mode, строка `0xBoot` в debugcon (0xE9), gdb цепляется
-- [x] QEMU: Linux 6.x грузится с AHCI до userspace (FAT32 → bzImage → initrd → /init); ACPI enabled
-- [x] Код bringup-пути готов: CAR → coreboot-raminit (порт) → стек DRAM → main; flash.sh
+**Done when:**
+- [x] QEMU q35: reset -> long mode, `0xBoot` line on debugcon (0xE9), gdb attaches
+- [x] QEMU: Linux 6.x boots from AHCI to userspace (FAT32 -> bzImage -> initrd -> /init); ACPI enabled
+- [x] bringup path code complete: CAR -> coreboot raminit (port) -> DRAM stack -> main; flash.sh
       (dump/write-top/read-top/restore), tools/readlog.py, docs/bringup.md
-- [ ] На железе: своя прошивка в верхнем 4 МБ чипе, breadcrumb-лог читается программатором,
-      restore из бэкапа проверен — **нужен тестер с X230 + CH341A**
-- [ ] DRAM: оба SO-DIMM слота, memtest в прошивке проходит (на железе)
-- [ ] Linux на железе: power-on → первая строка ядра ≤ 500 мс (сток замерить до старта)
-- [ ] Процедура build → flash → restore воспроизводится с нуля по docs (на железе)
-- [x] Порт: `src/` не знает про X230, новая плата = новый `board/<name>/` (board/q35 + board/x230, `BOARD=`, `make check`)
+- [ ] On hardware: our firmware in the top 4 MB chip, breadcrumb log readable with the programmer,
+      restore from backup verified: **needs a tester with an X230 + CH341A**
+- [ ] DRAM: both SO-DIMM slots, in-firmware memtest passes (on hardware)
+- [ ] Linux on hardware: power-on -> first kernel line <= 500 ms (measure stock first)
+- [ ] build -> flash -> restore reproducible from scratch following docs (on hardware)
+- [x] Porting: `src/` knows nothing about the X230, a new board is a new `board/<name>/` (board/q35 + board/x230, `BOARD=`, `make check`)
 
-**Допущения и факты:**
-- X230 = два SOIC-8 под палмрестом: **нижний 8 МБ** (флеш-дескриптор, ME, GbE) и **верхний 4 МБ** (BIOS-регион, reset-вектор). Наша прошивка — **только верхний чип**. Нижний не пишем, только бэкап; me_cleaner/ifd-unlock — опционально после v0.1.
-- Платформа: Ivy Bridge, PCH QM77, DDR3L SO-DIMM ×2, EC H8S — EC не трогаем.
-- Дисплей не инитим — i915 поднимет Linux. Отладка на железе: breadcrumbs в свободный сектор верхнего чипа.
-- Железо: CH341A на 3.3 В + Pomona-клипса; батарея и зарядка вынуты до подключения клипсы.
-- Лицензия: заимствуем из coreboot (GPL-2.0) → проект GPL-2.0. Решить до первого заимствования; иначе — только даташиты.
+**Assumptions and facts:**
+- X230 has two SOIC-8 chips under the palmrest: **bottom 8 MB** (flash descriptor, ME, GbE) and **top 4 MB** (BIOS region, reset vector). We flash **the top chip only**. Bottom gets backed up and never written; me_cleaner/ifd-unlock optional after v0.1.
+- Platform: Ivy Bridge, QM77 PCH, 2x DDR3L SO-DIMM, H8S EC. EC stays untouched.
+- We don't init the display; i915 in Linux does. On-hardware debugging: breadcrumbs into a spare sector of the top chip.
+- Hardware: CH341A at 3.3 V + Pomona clip; battery and charger out before clipping.
+- License: we borrow from coreboot (GPL-2.0) so the project is GPL-2.0. Settle it before the first borrowed file, otherwise datasheets only.
 
-**Шаги:**
+**Steps:**
 
-1. **Разведка + бэкап + каркас + QEMU** — `docs/notes.md`, `hw/` (вне git), `Makefile`, `src/link.ld`, `src/reset.S`, `src/start.S`, `src/main.c`, `tools/run-qemu.sh` — проверка: дампы 8M+4M сняты; `make run` печатает `0xBoot` в debugcon.
-2. **SPI + breadcrumbs** — `src/spi.c`, `src/log.c`, `tools/flash.sh`, `docs/flash.md` — проверка: 4 МБ `0xboot.rom` с reset-вектором в конце; прошил верхний чип → снял → breadcrumb на месте; restore из бэкапа проверен.
-3. **DRAM init** — `src/smbus.c`, `src/dram.c`, `src/memtest.c` — проверка: SPD обоих слотов, инит Ivy Bridge, memtest на 1 и 2 планках.
-4. **PCH минимум + ACPI + e820** — `src/pch.c`, `src/ahci.c`, `src/e820.c`, `src/acpi/` — проверка: AHCI видит диск; таблицы сходятся по checksum; e820 согласован.
-5. **Linux payload** — `src/fat32.c`, `src/linux.c`, `Makefile` — проверка: bzImage+initrd по 64-битному протоколу; power-on → login.
-6. **Обвязка** — `src/console.c`, `src/reboot.c`, опционально DSDT/EC — проверка: холодный старт 10/10, reboot, цифры в `docs/bench.md`.
-7. **Релиз** — `README.md`, `docs/porting.md`, видео vs сток, тег v0.1, пост.
+1. **Recon + backup + skeleton + QEMU**: `docs/notes.md`, `hw/` (not in git), `Makefile`, `src/link.ld`, `src/reset.S`, `src/start.S`, `src/main.c`, `tools/run-qemu.sh`. Check: 8M+4M dumps taken; `make run` prints `0xBoot` on debugcon.
+2. **SPI + breadcrumbs**: `src/spi.c`, `src/log.c`, `tools/flash.sh`, `docs/flash.md`. Check: 4 MB `0xboot.rom` with the reset vector at the end; flash top chip -> read back -> breadcrumb is there; restore from backup verified.
+3. **DRAM init**: `src/smbus.c`, `src/dram.c`, `src/memtest.c`. Check: SPD from both slots, Ivy Bridge init, memtest on one and two DIMMs.
+4. **PCH minimum + ACPI + e820**: `src/pch.c`, `src/ahci.c`, `src/e820.c`, `src/acpi/`. Check: AHCI sees the disk, table checksums pass, e820 consistent.
+5. **Linux payload**: `src/fat32.c`, `src/linux.c`, `Makefile`. Check: bzImage+initrd via the 64-bit protocol; power-on -> login.
+6. **Trimmings**: `src/console.c`, `src/reboot.c`, DSDT/EC if needed. Check: cold boot 10/10, reboot, numbers in `docs/bench.md`.
+7. **Release**: `README.md`, `docs/porting.md`, video vs stock, v0.1 tag, post.
 
-**Почерк:**
-- C99 без libc: `u8/u16/u32/u64`, `static inline` для mmio/in/out, volatile-указатели.
-- имена короткие: `spi_read`, `dram_init`, `breadcrumb(STEP_DRAM)`.
-- комментарии — только «почему» и «откуда число»; иногда по-русски.
-- никаких фреймворков, конфиг-систем и абстракций на будущее; один `die()`.
-- коммиты мелкие: `spi: breadcrumb log on top chip`; автор Lord_0x20.
+**Style:**
+- C99, no libc: `u8/u16/u32/u64`, `static inline` for mmio/in/out, volatile pointers.
+- short names: `spi_read`, `dram_init`, `breadcrumb(STEP_DRAM)`.
+- comments only say "why" and "where the number comes from".
+- no frameworks, no config system, no abstractions for the future; one `die()`.
+- small commits, `spi: breadcrumb log on top chip` style; author Lord_0x20.
 
-**Риски:**
-- кирпич → бэкап обоих чипов, restore проверен до первой записи, нижний чип не трогать
-- reset-вектор в верхнем чипе (combined offset 0xBFFFF0) — flash.sh проверяет ID и размер
-- ME/дескриптор — отдельным шагом после v0.1
-- DRAM init — главный убийца сроков, только по референсу coreboot
-- нет UART — breadcrumb-лог делать сразу, не потом
+**Risks:**
+- brick -> backups of both chips, restore verified before the first write, bottom chip untouched
+- reset vector lives in the top chip (combined offset 0xBFFFF0); flash.sh checks chip ID and size
+- ME/descriptor: separate step after v0.1
+- DRAM init: main schedule killer, only against the coreboot reference
+- no UART: breadcrumb log has to exist from day one
 
 ---
 
-**Статус на 2026-12-29.** Кодовая часть плана закрыта в QEMU: шаги 1–6 QEMU-верифицированы
-(make check: selftest + 28 host-unittest + сборка BOARD=x230), шаг 5 (raminit) — порт
-coreboot с parity-тестами против логов X230. Железная часть не проверялась ни разу
-(нет платы): нужен один владелец X230 + CH341A, 20 минут по docs/bringup.md.
-до него всё, что вне QEMU, помечено `unverified`.
+**Status as of 2026-12-29.** All code steps are done and verified in QEMU: steps 1-6 pass
+`make check` (selftest + 28 host tests + BOARD=x230 build), step 5 (raminit) is a coreboot
+port with parity tests against X230 logs. Hardware has never been touched (no board):
+one X230 owner + CH341A and 20 minutes per docs/bringup.md is what it takes. Until then
+everything outside QEMU is marked `unverified`.

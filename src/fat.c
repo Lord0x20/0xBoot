@@ -99,7 +99,7 @@ int fat_find(struct fat *f, const char *name, u32 *cluster, u32 *size) {
                     continue;
                 if ((e[11] & 0x3F) == 0x0F)     /* LFN */
                     continue;
-                if (e[11] & 0x10)               /* каталог */
+                if (e[11] & 0x10)               /* directory */
                     continue;
                 int eq = 1;
                 for (int k = 0; k < 11; k++) {

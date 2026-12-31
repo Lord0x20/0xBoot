@@ -1,4 +1,4 @@
-/* hosts-харнесс для test_ramcalc.py: гоняет src/raminit_calc.c и печатает поля.
+/* host harness for test_ramcalc.py: runs src/raminit_calc.c and prints the fields.
  * usage: harness <ivy> <tck> <cas_supported> <taa> <trcd> <trp> <tras> <twr> <tfaw>
  *                 <trrd> <trtp> <twtr> <trfc>
  */

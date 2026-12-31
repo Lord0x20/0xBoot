@@ -7,7 +7,7 @@ void *memset(void *p, int c, size_t n) {
     return p;
 }
 
-/* ERMS (Ivy Bridge) / qemu: побайтовый цикл gcc тут не разворачивает */
+/* ERMS (Ivy Bridge) / qemu: gcc leaves the byte loop as is here */
 void *memcpy(void *d, const void *s, size_t n) {
     void *r = d;
     __asm__ volatile ("rep movsb" : "+D"(d), "+S"(s), "+c"(n) : : "memory");

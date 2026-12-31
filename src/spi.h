@@ -3,11 +3,11 @@
 
 #include "io.h"
 
-/* всё состояние — в структуре на стеке: глобалов до DRAM init нет,
- * .data/.bss тут лежат в ROM-маппинге и писать туда нельзя */
+/* all state sits in a struct on the stack: no globals before DRAM init,
+ * .data/.bss are in the ROM mapping here and can't be written */
 struct spi {
     volatile u8 *bar;       /* SPIBAR */
-    u32 size;               /* размер флеша по дескриптору */
+    u32 size;               /* flash size from the descriptor */
 };
 
 int spi_init(struct spi *s);

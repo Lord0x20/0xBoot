@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# Регистровая модель таймингов MC (src/raminit_calc.c) против эталонов:
-#  - "Selected ..." и сырые регистры из реальных логов coreboot на X230:
+# MC timing register model (src/raminit_calc.c) against golden refs:
+#  - "Selected ..." and raw registers from real coreboot logs on the X230:
 #      board-status lenovo/x230/4.0-6522 (8GB 2R): [4000]=1c8bbb, [4004]=cc186465,
-#      [4298]=6cd01860, [42a4]=41f88200, [400c]=a08b4 (старое кодирование OTHP)
-#      sugarlabs 4.0-6558 (4GB 2R): tRFC 128T, остальное то же
-#  - ветка base_freq=100 (tCK 256 => FRQ 10) по таблицам coreboot raminit_tables.c
+#      [4298]=6cd01860, [42a4]=41f88200, [400c]=a08b4 (old OTHP encoding)
+#      sugarlabs 4.0-6558 (4GB 2R): tRFC 128T, rest the same
+#  - base_freq=100 branch (tCK 256 => FRQ 10) against coreboot raminit_tables.c
 import os
 import subprocess
 import sys
@@ -46,7 +46,7 @@ class RamCalc(unittest.TestCase):
         cls.tmp.cleanup()
 
     def test_x230_8gb_regs(self):
-        # 8GB 2R вектор, DDR3-1600 (tCK 320), taa/trcd/trp 3360, остальное как в SPD
+        # 8GB 2R vector, DDR3-1600 (tCK 320), taa/trcd/trp 3360, rest as in SPD
         rc, r = run_case(self.exef, 1, 320, 0xFC, 3360, 3360, 3360, 8960, 3840,
                          7680, 1536, 1920, 1920, 66560)
         self.assertEqual(rc, 0)
@@ -57,18 +57,18 @@ class RamCalc(unittest.TestCase):
         self.assertEqual((r["trefi"], r["tmod"], r["txsoffset"], r["twlo"],
                           r["tcke"], r["txpdll"], r["txp"], r["taonpd"]),
                          (6240, 12, 8, 6, 4, 20, 5, 8))
-        # регистры совпадают с логом coreboot 4.0-6522 (8GB X230)
+        # registers match the coreboot 4.0-6522 log (8GB X230)
         self.assertEqual(r["dbp"], 0x001C8BBB)     # [4000]
         self.assertEqual(r["rap"], 0xCC186465)     # [4004]
         self.assertEqual(r["rftp"], 0x6CD01860)    # [4298]
         self.assertEqual(r["srftp"], 0x41F88200)   # [42a4]
         self.assertEqual(r["dtp"], 0)
-        # OTHP: современное кодирование coreboot (tCPDED=1, tPRPDEN=1);
-        # в логе 2014 было a08b4 (старое + odt_delay=2)
+        # OTHP: modern coreboot encoding (tCPDED=1, tPRPDEN=1);
+        # the 2014 log had a08b4 (old encoding + odt_delay=2)
         self.assertEqual(r["othp"], 0x000058B4)
 
     def test_x230_4gb_regs(self):
-        # 4GB 2R вектор (лог 4.0-6558): tRFC 128 => другой RFTP
+        # 4GB 2R vector (4.0-6558 log): tRFC 128 => different RFTP
         rc, r = run_case(self.exef, 1, 320, 0xFE, 3360, 3360, 3360, 8960, 3840,
                          7680, 1536, 1920, 1920, 40960)
         self.assertEqual(rc, 0)
@@ -79,43 +79,43 @@ class RamCalc(unittest.TestCase):
         self.assertEqual(r["srftp"], 0x41F88200)
 
     def test_fallback_slower(self):
-        # tCK 256, но tAA/tCK=14, а SPD умеет только до CL11 -> coreboot
-        # поднимает tCK, пока не найдётся пара (садится на 320/CL11)
+        # tCK 256 but tAA/tCK=14, SPD only goes up to CL11 -> coreboot
+        # raises tCK until a pair exists (lands on 320/CL11)
         rc, r = run_case(self.exef, 1, 256, 0xFE, 3360, 3360, 3360, 8960, 3840,
                          7680, 1536, 1920, 1920, 40960)
         self.assertEqual(rc, 0)
         self.assertEqual((r["base"], r["frq"], r["cas"]), (133, 6, 11))
 
     def test_base100_branch(self):
-        # tCK 256 (1000МГц такт), base_freq 100, FRQ = 256000/(256*100) = 10
-        # tAA 10нс -> CL10 (есть в 0xFE), остаётся на 100МГц опоре
+        # tCK 256 (1000 MHz clock), base_freq 100, FRQ = 256000/(256*100) = 10
+        # tAA 10ns -> CL10 (in 0xFE), stays on the 100 MHz ref
         rc, r = run_case(self.exef, 1, 256, 0xFE, 2560, 3360, 3360, 8960, 3840,
                          7680, 1536, 1920, 1920, 40960)
         self.assertEqual(rc, 0)
         self.assertEqual((r["base"], r["frq"], r["cas"]), (100, 10, 10))
-        # таблицы coreboot для 100МГц, FRQ=10 (индекс 3)
+        # coreboot tables for 100 MHz, FRQ=10 (index 3)
         self.assertEqual((r["trefi"], r["tmod"], r["txsoffset"], r["twlo"],
                           r["tcke"], r["txpdll"], r["txp"], r["taonpd"]),
                          (7800, 15, 10, 8, 5, 24, 6, 9))
 
     def test_bad_freq(self):
-        # медленнее минимальных 400МГц (tCK 640) — нормализация не находит частоту
+        # slower than the 400 MHz floor (tCK 640): normalize finds nothing
         rc, r = run_case(self.exef, 1, 700, 0xFE, 3360, 3360, 3360, 8960, 3840,
                          7680, 1536, 1920, 1920, 40960)
         self.assertEqual(rc, 1)
         self.assertEqual(r["ret"], -1)
 
     def test_no_cas(self):
-        # ни одной CL в cas_supported -> перебор частот вниз ничего не находит
+        # empty cas_supported: walking the clocks down finds nothing
         rc, r = run_case(self.exef, 1, 320, 0x000, 3360, 3360, 3360, 8960, 3840,
                          7680, 1536, 1920, 1920, 40960)
         self.assertEqual(rc, 1)
 
 
 class VendorParity(unittest.TestCase):
-    """вендоренный coreboot-овский dram_timing() на параметрах лога X230
-    (tools/harness_parity.c + board/x230/cb/*.c) даёт те же циклы и табличные
-    поля, что наш raminit_calc и лог 4.0-6522."""
+    """vendored coreboot dram_timing() on X230 log parameters
+    (tools/harness_parity.c + board/x230/cb/*.c) gives the same cycles and
+    table fields as our raminit_calc and the 4.0-6522 log."""
     def test_dram_timing_log(self):
         cb = os.path.join(ROOT, "board/x230/cb")
         with tempfile.TemporaryDirectory() as tmp:

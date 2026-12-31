@@ -4,7 +4,7 @@
 #include <types.h>
 #include <commonlib/helpers.h>
 
-/* как в coreboot: *p-варианты берут адрес-целое (uintptr_t), обычные — указатель */
+/* like coreboot: the *p variants take an integer address (uintptr_t), the plain ones a pointer */
 static inline u8  read8p(uintptr_t a)  { return *(volatile u8 *)a; }
 static inline u16 read16p(uintptr_t a) { return *(volatile u16 *)a; }
 static inline u32 read32p(uintptr_t a) { return *(volatile u32 *)a; }

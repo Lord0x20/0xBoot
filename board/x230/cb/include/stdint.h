@@ -1,5 +1,5 @@
-/* Шим <stdint.h> для cb-кода: заодно тянет coreboot-типы u8..u64.
- * Типы подобраны так, чтобы совпадать с нашим src/io.h (uintN_t). */
+/* <stdint.h> shim for cb code, also pulls in the coreboot u8..u64 types.
+ * chosen to match our src/io.h (uintN_t). */
 #ifndef CB_STDINT_H
 #define CB_STDINT_H
 

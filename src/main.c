@@ -16,7 +16,7 @@
 #endif
 
 #ifndef SELFTEST
-/* строка ATA identify: пары байт в слове перевёрнуты (старший байт = первый char) */
+/* ATA identify string: byte pairs in a word are swapped (high byte goes first) */
 static void put_id_str(const u8 *id, u32 off, u32 len) {
     char s[40];
     u32 n = 0;
@@ -81,7 +81,7 @@ void main(void) {
     have_spi = spi_init(&spi) == 0;
     if (have_spi) {
         dbg_puts("spi ok\n");
-        breadcrumb(&spi, 0x10);    /* spi живой — метка уйдёт в верхний чип */
+        breadcrumb(&spi, 0x10);    /* spi alive, the mark lands in the top chip */
     } else {
         dbg_puts("spi: none\n");
     }
@@ -117,7 +117,7 @@ void main(void) {
 
     struct ahci a;
     if (ahci_report(&a) == 0) {
-        /* при удаче не возвращается: прыжок в ядро */
+        /* on success it never returns: jumps into the kernel */
         linux_boot(&a, map, ne, top);
     }
 
@@ -127,6 +127,6 @@ void main(void) {
         dbg_puts("memtest FAILED\n");
 #endif
 
-    outb(0xF4, 0x10);              /* isa-debug-exit: qemu выйдет с кодом 33 */
+    outb(0xF4, 0x10);              /* isa-debug-exit: qemu exits with code 33 */
     halt();
 }

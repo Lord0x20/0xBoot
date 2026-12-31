@@ -1,4 +1,4 @@
-/* host-харнесс для test_e820.py: печатает карту e820_ivb(total_mb) */
+/* host harness for test_e820.py: prints the e820_ivb(total_mb) map */
 #include <stdio.h>
 #include <stdlib.h>
 #include "e820.h"

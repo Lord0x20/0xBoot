@@ -1,66 +1,67 @@
-# Bringup X230: 20 минут владельцу с CH341A
+# X230 bringup: 20 minutes for an owner with a CH341A
 
-Нужен: ThinkPad X230, CH341A **на 3.3 В**, SOIC-8 клипса (Pomona), Linux-хост с `flashrom`
-и `python3`. Сборка образа (любой Linux-хост):
+You need: a ThinkPad X230, a CH341A **at 3.3 V**, a SOIC-8 clip (Pomona), a Linux host with
+`flashrom` and `python3`. Build the image on any Linux box:
 
-    make BOARD=x230        # -> build-x230/0xboot.rom, 4 МБ (только верхний чип)
+    make BOARD=x230        # -> build-x230/0xboot.rom, 4 MB (top chip only)
 
-**Что трогаем:** только верхний 4 МБ чип (BIOS-регион). Нижний 8 МБ (дескриптор/ME/GbE)
-не пишем — только бэкап. Всё обратимо, если первый шаг сделан.
+**What gets touched:** the top 4 MB chip only (BIOS region). The bottom 8 MB chip
+(descriptor/ME/GbE) is never written, only backed up. Everything is reversible as long
+as step 1 was done.
 
-## 1. дамп обоих чипов (первым делом!)
+## 1. dump both chips (first thing)
 
-Выключить питание, вынуть батарею и зарядку. Разобрать: 7 винтов → клавиатура → палмрест →
-чёрная наклейка у тачпада → два SOIC-8.
+Power off, pull the battery and the charger. Take it apart: 7 screws -> keyboard -> palmrest ->
+black tape near the touchpad -> two SOIC-8 chips.
 
     tools/flash.sh dump
 
-или, если flashrom ругается на неоднозначность чипа:
+or, if flashrom complains about ambiguous chip definitions:
 
     TOP_CHIP="MX25L3206E/MX25L3208E" BOT_CHIP="MX25L6406E/MX25L6408E" tools/flash.sh dump
 
-Получится `hw/bottom-8m.bin` + `hw/top-4m.bin` (+ sha256). **Скопировать бэкапы в другое место.**
+You get `hw/bottom-8m.bin` + `hw/top-4m.bin` (+ sha256). **Copy the backups somewhere else.**
 
-## 2. прошить 0xBoot в верхний чип
+## 2. flash 0xBoot into the top chip
 
     tools/flash.sh write-top build-x230/0xboot.rom
 
-## 3. включить и подождать ~10 секунд
+## 3. power on and wait ~10 seconds
 
-Первый прогон — просто посмотреть, что будет. Чёрный экран — ожидаемо (дисплей прошивка не
-инитит; если загрузится Linux — kernel сам поднимет i915 и появится вывод).
+First run is just to see what happens. A black screen is expected (we don't init the display;
+if Linux boots, the kernel brings up i915 and you get output).
 
-## 4. снять лог
+## 4. grab the log
 
-Выключить, снова подключить клипсу к **верхнему** чипу, снять дамп:
+Power off, clip the **top** chip again, read it back:
 
     tools/flash.sh read-top hw/top-after.bin
     python3 tools/readlog.py hw/top-after.bin
 
-Ожидаемые записи при здоровом прогоне:
+Expected records on a healthy run:
 
 ```
-rec 0: step 0x00000001   # early_pch_init + systemagent, до обучения памяти
-rec 1: step 0x00000002   # raminit (обучение) прошёл
-rec 2: step 0x00000010   # main: spi ok (после CAR→DRAM и main)
-rec 3: step 0x00000020   # main: старт
+rec 0: step 0x00000001   # early_pch_init + systemagent, before memory training
+rec 1: step 0x00000002   # raminit (training) passed
+rec 2: step 0x00000010   # main: spi ok (after CAR->DRAM and main)
+rec 3: step 0x00000020   # main: started
 ```
 
-Если записей нет — прислать хвост сектора:
+No records at all? Send the sector tail:
 
     xxd -s 0x3E0000 -l 64 hw/top-after.bin
 
-## 5. что прислать (отчёт)
+## 5. what to report
 
-- вывод `python3 tools/readlog.py hw/top-after.bin` (или xxd выше)
-- sha256 дампов `hw/top-4m.bin` / `hw/bottom-8m.bin` (до) — или сами файлы
-- что было на экране / светодиодах / сколько ждали
-- какой чип определился (`TOP_CHIP=...`)
-- если чёрный экран и пустой лог — тоже результат, присылай как есть
+- output of `python3 tools/readlog.py hw/top-after.bin` (or the xxd above)
+- sha256 of the original dumps `hw/top-4m.bin` / `hw/bottom-8m.bin`, or the files themselves
+- what was on screen / LEDs / how long you waited
+- which chip flashrom picked (`TOP_CHIP=...`)
+- black screen and an empty log is a result too, send it as is
 
-## если кирпич / не включается
+## if it bricks / won't power on
 
-    tools/flash.sh restore-top      # вернуть сток в верхний чип
-    tools/flash.sh restore-bottom   # если трогали нижний
+    tools/flash.sh restore-top      # put stock back into the top chip
+    tools/flash.sh restore-bottom   # only if the bottom chip was touched
 
-после restore плата обязана ожить на стоке — это и есть страховка.
+after restore the board must come back on stock firmware. That is the safety net.

@@ -1,7 +1,7 @@
 #!/bin/sh
-# QEMU стенд: q35, 4M образ в топе 4G. 0xE9 -> stdout, 0xF4 -> выход 33.
-# если есть build/disk.img — вешаем его на AHCI-порт 0 (ide.0).
-# ALLOW_RESET=1: rc 0 (гость сделал сброс, qemu с -no-reboot вышел) тоже ок.
+# QEMU bench: q35, 4M image at the top of 4G. 0xE9 -> stdout, 0xF4 -> exit 33.
+# if build/disk.img exists, attach it to AHCI port 0 (ide.0).
+# ALLOW_RESET=1: rc 0 (guest reset, qemu exited via -no-reboot) is fine too.
 set -e
 cd "$(dirname "$0")/.."
 

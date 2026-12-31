@@ -1,14 +1,14 @@
-/* 0xBoot — ThinkPad X230 (Ivy Bridge / QM77)
- * 4 МБ образ = верхний BIOS-чип, мапится в 0xFFC00000..0xFFFFFFFF.
+/* 0xBoot: ThinkPad X230 (Ivy Bridge / QM77)
+ * 4 MB image = top BIOS chip, mapped at 0xFFC00000..0xFFFFFFFF.
  *
- * Раскладка:
- *   0xFFC80000..  код/rodata/data (в 4M образе — offset 0x80000)
- *   0xFEF00000    .bss, NOLOAD (CAR-окно 512K): до x230_leave_car это cache-as-RAM,
- *                 после переезда на DRAM-стек окно мертво; writable-статики,
- *                 которые живут после CAR, в src/ запрещены (tools/test_split.py)
- *   0xFFFFE000    GDT (видна из real mode через CS base 0xFFFF0000)
- *   0xFFFFF000    early-стабы 16/32 бит (в том же 64k окне)
- *   0xFFFFFFF0    reset-вектор
+ * Layout:
+ *   0xFFC80000..  code/rodata/data (offset 0x80000 in the 4M image)
+ *   0xFEF00000    .bss, NOLOAD (512K CAR window): cache-as-RAM until x230_leave_car,
+ *                 dead after the move to the DRAM stack; writable statics that live
+ *                 past CAR are banned in src/ (tools/test_split.py)
+ *   0xFFFFE000    GDT (visible from real mode through CS base 0xFFFF0000)
+ *   0xFFFFF000    early stubs, 16/32 bit (same 64k window)
+ *   0xFFFFFFF0    reset vector
  */
 
 OUTPUT_FORMAT("elf64-x86-64")
@@ -27,14 +27,14 @@ SECTIONS
 
     .data : { *(.data .data.*) }
 
-    /* writable-статики (ssq_count в raminit_iosav.c, sb_cfg в board/x230/raminit.c):
-     * в CAR-окне, живут только до x230_leave_car — после переезда на DRAM-стек
-     * окно мертво (MTRR0 off + invd), в main их уже нет */
+    /* writable statics (ssq_count in raminit_iosav.c, sb_cfg in board/x230/raminit.c):
+     * live in the CAR window only until x230_leave_car; after the move to the
+     * DRAM stack the window is dead (MTRR0 off + invd), main never sees them */
     .bss 0xFEF00000 (NOLOAD) : {
         *(.bss .bss.*)
         *(COMMON)
     }
-    ASSERT(SIZEOF(.bss) <= 0x40000, "bss не влез в CAR-окно")
+    ASSERT(SIZEOF(.bss) <= 0x40000, "bss does not fit in the CAR window")
 
     . = 0xFFFFE000;
     .gdt : { KEEP(*(.gdt)) }
@@ -44,12 +44,12 @@ SECTIONS
         KEEP(*(.early.16))
         KEEP(*(.early.32))
     }
-    ASSERT(. <= 0xFFFFFFF0, "early-стабы не влезли в верхнее 64k окно")
+    ASSERT(. <= 0xFFFFFFF0, "early stubs do not fit in the top 64k window")
 
     . = 0xFFFFFFF0;
     .reset : { KEEP(*(.reset)) }
 
-    ASSERT(. == 0x100000000, "reset-секция должна заканчиваться ровно на 4G")
-    ASSERT(_start16 == 0xFFFFF000, "reset.S хардкодит этот адрес")
-    ASSERT(_reset == 0xFFFFFFF0, "reset.S хардкодит этот адрес")
+    ASSERT(. == 0x100000000, "reset section must end exactly at 4G")
+    ASSERT(_start16 == 0xFFFFF000, "reset.S hardcodes this address")
+    ASSERT(_reset == 0xFFFFFFF0, "reset.S hardcodes this address")
 }

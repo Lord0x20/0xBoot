@@ -1,6 +1,6 @@
-/* Выжимка из coreboot southbridge/intel/bd82x6x/common.c (GPL-2.0):
+/* Trimmed copy of coreboot southbridge/intel/bd82x6x/common.c (GPL-2.0):
  * pch_silicon_revision/type/supported, iobp_poll, pch_iobp_update.
- * правка: без static-кэшей (глобалы до RAM не держим), pch_is_mobile выкинут. */
+ * changes: no static caches (no globals before RAM), pch_is_mobile dropped. */
 
 #include <console/console.h>
 #include <delay.h>

@@ -1,6 +1,6 @@
 #include "dbg.h"
 
-/* 0xE9 — debugcon QEMU, на железке его нет */
+/* 0xE9 is the QEMU debugcon, real hardware does not have it */
 void dbg_putc(char c) {
     outb(0xE9, (u8)c);
 }

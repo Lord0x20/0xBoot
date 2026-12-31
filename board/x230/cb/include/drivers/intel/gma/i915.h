@@ -1,7 +1,7 @@
 #ifndef CB_I915_H
 #define CB_I915_H
 
-/* в chip.h есть поле struct i915_gpu_controller_info gfx; raminit его не трогает */
+/* chip.h has a struct i915_gpu_controller_info gfx field; raminit never touches it */
 struct i915_gpu_controller_info {
     int unused;
 };

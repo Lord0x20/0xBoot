@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# tools/flash.sh на фейковом flashrom: dump → бэкап, write-top только после dump,
-# restore, read-top, split/join, несовпадение двух чтений. CH341A не нужен.
+# tools/flash.sh against a fake flashrom: dump -> backup, write-top only after
+# dump, restore, read-top, split/join, read mismatch. no CH341A needed.
 import os
 import shutil
 import subprocess
@@ -10,7 +10,7 @@ import unittest
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 FLASH_SH = os.path.join(ROOT, "tools", "flash.sh")
 
-# -p <prog> -c <chip> -r <file> | -w <file> -v ; «чип» = store/<chip>.img
+# -p <prog> -c <chip> -r <file> | -w <file> -v ; "chip" = store/<chip>.img
 FAKE = r'''#!/usr/bin/env python3
 import os
 import sys
@@ -39,7 +39,7 @@ while i < len(a):
     else:
         sys.exit("fake flashrom: bad arg " + a[i])
 if not chip:
-    sys.exit("fake flashrom: нужен -c <chip>")
+    sys.exit("fake flashrom: -c <chip> required")
 img = os.path.join(store, chip + ".img")
 if rd:
     data = bytearray(open(img, "rb").read())
@@ -52,10 +52,10 @@ if rd:
     open(rd, "wb").write(data)
 elif wr:
     if not verify:
-        sys.exit("fake flashrom: -w без -v")
+        sys.exit("fake flashrom: -w without -v")
     open(img, "wb").write(open(wr, "rb").read())
 else:
-    sys.exit("fake flashrom: ни -r, ни -w")
+    sys.exit("fake flashrom: neither -r nor -w")
 '''
 
 
@@ -112,7 +112,7 @@ class Flash(unittest.TestCase):
         open(os.path.join(self.dir, "build", "0xboot.rom"), "wb").write(rom)
         r = self.run_sh("write-top")
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("сначала dump", r.stderr)
+        self.assertIn("run dump first", r.stderr)
         self.assertEqual(self.store_file("top"), self.top)
 
     def test_write_top_rejects_wrong_size(self):
@@ -121,13 +121,13 @@ class Flash(unittest.TestCase):
         open(os.path.join(self.dir, "build", "0xboot.rom"), "wb").write(b"\x22" * 1024)
         r = self.run_sh("write-top")
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("не 4 МБ", r.stderr)
+        self.assertIn("not 4 MB", r.stderr)
         self.assertEqual(self.store_file("top"), self.top)
 
     def test_dump_mismatch_fails(self):
         r = self.run_sh("dump", env=dict(self.env, FAKE_FLAKY="1"))
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("не совпали", r.stderr)
+        self.assertIn("reads differ", r.stderr)
 
     def test_restore_top(self):
         r = self.run_sh("dump")

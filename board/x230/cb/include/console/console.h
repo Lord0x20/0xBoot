@@ -3,7 +3,7 @@
 
 #include <commonlib/helpers.h>
 
-/* логов coreboot-а не тащим: printk/printram — no-op, свои печати через dbg */
+/* no coreboot logging: printk/printram are no-ops, our output goes through dbg */
 #define BIOS_EMERG   0
 #define BIOS_ALERT   1
 #define BIOS_CRIT    2

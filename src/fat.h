@@ -4,16 +4,16 @@
 #include "io.h"
 #include "ahci.h"
 
-/* read-only FAT32: MBR -> раздел 0x0B/0x0C -> BPB -> 8.3 имена в корне */
+/* read-only FAT32: MBR -> 0x0B/0x0C partition -> BPB -> 8.3 names in the root */
 struct fat {
     struct ahci *a;
     u32 part_lba;
     u32 bps;
-    u32 spc;            /* секторов в кластере */
+    u32 spc;            /* sectors per cluster */
     u32 fat_lba;
-    u32 fat_sz;         /* секторов в FAT */
+    u32 fat_sz;         /* sectors in the FAT */
     u32 data_lba;
-    u32 root;           /* стартовый кластер корня */
+    u32 root;           /* root start cluster */
     u32 cache_lba;
     u8  cache[512];
 };

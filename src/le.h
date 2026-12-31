@@ -3,7 +3,7 @@
 
 #include "io.h"
 
-/* little-endian доступ к сырым байтам: DSDT/ACPI, FAT, bzImage */
+/* little-endian access to raw bytes: DSDT/ACPI, FAT, bzImage */
 static inline u16 rd16le(const void *p) {
     const u8 *b = p;
     return (u16)(b[0] | (b[1] << 8));

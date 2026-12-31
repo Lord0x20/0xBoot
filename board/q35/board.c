@@ -1,5 +1,5 @@
-/* QEMU q35 — эталонная плата для CI: ICH9 ≈ QM77, RAM уже есть,
- * размер берём из CMOS (раскладка Bochs/QEMU). */
+/* QEMU q35, the CI reference board: ICH9 ~ QM77, RAM already exists,
+ * size comes from CMOS (Bochs/QEMU layout). */
 #include "board.h"
 #include "pch.h"
 
@@ -32,9 +32,9 @@ static u32 cmos16(u8 reg) {
     return cmos_read(reg) | ((u32)cmos_read(reg + 1) << 8);
 }
 
-/* CMOS-поля как у Bochs/QEMU/SeaBIOS:
- * 0x30/31 — KB выше 1M (до 64M), 0x34/35 — 64K-блоки 16M..4G,
- * 0x5b..0x5d — 64K-блоки выше 4G. */
+/* CMOS fields as in Bochs/QEMU/SeaBIOS:
+ * 0x30/31 KB above 1M (up to 64M), 0x34/35 64K blocks 16M..4G,
+ * 0x5b..0x5d 64K blocks above 4G. */
 u32 board_ram_top(void) {
     u32 ext_kb = cmos16(0x30);
     u32 hi64k = cmos16(0x34);

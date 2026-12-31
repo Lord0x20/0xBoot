@@ -30,7 +30,7 @@ CBFLAGS := -Iboard/x230/cb -Iboard/x230/cb/include $(CFLAGS) \
            -Wno-unused-parameter -Wno-sign-compare -Wno-unused-but-set-variable \
            -Wno-unused-variable -Wno-unused-const-variable -Wno-ignored-qualifiers
 CB_HDRS := $(shell find board/x230/cb -name '*.h' 2>/dev/null)
-# -Werror только для своего кода (src/, board/): вендор компилируется с CBFLAGS
+# -Werror for our code only (src/, board/): vendor builds with CBFLAGS
 CFLAGS  += -Werror
 KERNEL  ?= /boot/vmlinuz-linux
 DISK    := build/disk.img
@@ -49,8 +49,8 @@ $(OUT)/board.o: $(BOARDSRC) $(HDRS)
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-# вендоренный raminit coreboot (только BOARD=x230): шимы идут ПЕРЕД -Isrc,
-# чтобы <spd.h>/<string.h> и т.п. брались из cb/include
+# vendored coreboot raminit (BOARD=x230 only): shims come BEFORE -Isrc so that
+# <spd.h>/<string.h> etc. resolve from cb/include
 $(OUT)/cb_%.o: board/x230/cb/%.c $(CB_HDRS)
 	@mkdir -p $(OUT)
 	$(CC) $(CBFLAGS) -c $< -o $@
@@ -63,14 +63,14 @@ $(OUT)/x230_car.o: board/x230/x230_car.S
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-# векторы SPD из test/spd/*.hex -> build/spd_vec.h (для selftest)
+# SPD vectors from test/spd/*.hex -> build/spd_vec.h (for selftest)
 build/spd_vec.h: test/spd/*.hex tools/spd2c.py
 	@mkdir -p build
 	python3 tools/spd2c.py test/spd/*.hex > $@
 
 $(OUT)/selftest.o build-test/selftest.o: build/spd_vec.h
 
-# AML для DSDT (tools/mkdsdt.py) -> build/dsdt_aml.h: массив + смещения _CRS
+# DSDT AML (tools/mkdsdt.py) -> build/dsdt_aml.h: array + _CRS offsets
 build/dsdt_aml.h: tools/mkdsdt.py
 	@mkdir -p build
 	python3 tools/mkdsdt.py > $@
@@ -83,12 +83,12 @@ $(OUT)/0xboot.elf: $(OBJS) src/link.ld
 $(OUT)/0xboot.bin: $(OUT)/0xboot.elf
 	$(OBJCOPY) -O binary $< $@
 
-# ELF грузится с 0xFFC80000: в 4M образе это offset 0x80000 (4k-блок 128)
+# ELF is linked at 0xFFC80000: offset 0x80000 in the 4M image (4k block 128)
 $(OUT)/0xboot.rom: $(OUT)/0xboot.bin
 	truncate -s 4M $@
 	dd if=$< of=$@ bs=4k seek=128 conv=notrunc status=none
 
-# --- selftest-сборка: q35 + -DSELFTEST (main зовёт selftest) ---
+# --- selftest build: q35 + -DSELFTEST (main calls selftest) ---
 
 build-test/%.o: src/%.S
 	@mkdir -p build-test
@@ -115,18 +115,18 @@ build-test/0xboot.rom: build-test/0xboot.bin
 run: build/0xboot.rom $(DISK)
 	tools/run-qemu.sh
 
-# selftest в конце дергает reboot (0xCF9): qemu с -no-reboot выходит с rc 0
+# selftest ends with reboot (0xCF9): qemu with -no-reboot exits with rc 0
 test: build-test/0xboot.rom $(DISK)
 	ALLOW_RESET=1 tools/run-qemu.sh build-test/0xboot.rom | tee build/test.log
-	@grep -q "selftest PASS" build/test.log || { echo "selftest: нет PASS" >&2; exit 1; }
+	@grep -q "selftest PASS" build/test.log || { echo "selftest: no PASS" >&2; exit 1; }
 
-# всё сразу: q35 selftest + host-тесты + сборка под x230
+# everything: q35 selftest + host tests + BOARD=x230 build
 check: test
 	python3 -m unittest discover -s tools -p 'test_*.py'
 	$(MAKE) BOARD=x230
 	@test "$$(stat -c%s build-x230/0xboot.rom)" = "4194304" && echo "x230 rom: 4M ok"
 
-# initramfs: статический /init без libc, только ioperm + outb в qemu-порты
+# initramfs: static /init without libc, just ioperm + outb to qemu ports
 build/init: test/init.c
 	@mkdir -p build
 	$(CC) -Os -static -nostdlib -no-pie -ffreestanding -fno-stack-protector \
@@ -139,7 +139,7 @@ build/initrd.img: build/init
 	chmod 755 build/initrd/init
 	(cd build/initrd && printf 'dev\ninit\n' | cpio -o -H newc 2>/dev/null | gzip -9) > $@
 
-# диск для AHCI: MBR + FAT32, на нём BZIMAGE и INITRD
+# AHCI disk: MBR + FAT32 with BZIMAGE and INITRD
 $(DISK): $(KERNEL) build/initrd.img tools/mkdisk.sh
 	tools/mkdisk.sh $(KERNEL) build/initrd.img $@
 

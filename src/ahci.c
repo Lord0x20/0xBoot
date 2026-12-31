@@ -1,5 +1,5 @@
-/* PCH SATA (0:31.2) в AHCI-режиме: один порт, IDENTIFY и READ DMA EXT.
- * scratch в RAM: CLB 0x3E0000 (1K), FIS 0x3E0400 (256), CT 0x3E0500 (128).
+/* PCH SATA (0:31.2) in AHCI mode: one port, IDENTIFY and READ DMA EXT.
+ * scratch in RAM: CLB 0x3E0000 (1K), FIS 0x3E0400 (256), CT 0x3E0500 (128).
  */
 #include "ahci.h"
 #include "pci.h"
@@ -82,7 +82,7 @@ int ahci_init(struct ahci *a) {
     if ((pci_read32(AHCI_DEV, AHCI_FN, 0) & 0xFFFF) == 0xFFFF)
         return -1;
 
-    /* SATA mode = AHCI (0x0060), как в coreboot sata_enable() */
+    /* SATA mode = AHCI (0x0060), same as coreboot sata_enable() */
     pci_write16(AHCI_DEV, AHCI_FN, 0x90, 0x0060);
 
     u32 bar = pci_read32(AHCI_DEV, AHCI_FN, CFG_BAR5) & ~0xFu;
@@ -105,7 +105,7 @@ int ahci_init(struct ahci *a) {
     for (u8 p = 0; p < 32; p++) {
         if (!(a->pi & (1u << p)))
             continue;
-        if ((pr(a, p, P_SSTS) & 0xF) == 3) {        /* DET: связь есть */
+        if ((pr(a, p, P_SSTS) & 0xF) == 3) {        /* DET: link up */
             a->port = p;
             break;
         }
@@ -115,7 +115,7 @@ int ahci_init(struct ahci *a) {
     return 0;
 }
 
-/* одна команда: FIS 20 байт, один PRDT, ждём D2H FIS */
+/* one command: 20-byte FIS, one PRDT entry, wait for the D2H FIS */
 static int port_cmd(struct ahci *a, const u8 fis[20], void *buf, u32 bytes) {
     u8 *clb = (u8 *)(unsigned long)AHCI_CLB;
     u8 *ct = (u8 *)(unsigned long)AHCI_CT;
@@ -126,7 +126,7 @@ static int port_cmd(struct ahci *a, const u8 fis[20], void *buf, u32 bytes) {
     memset(ct, 0, 128);
     memcpy(ct, fis, 20);
 
-    /* PRDT[0] по смещению 0x80 в command table */
+    /* PRDT[0] at offset 0x80 in the command table */
     *(volatile u32 *)(unsigned long)(ct + 0x80) = (u32)(unsigned long)buf;
     *(volatile u32 *)(unsigned long)(ct + 0x84) = 0;
     *(volatile u32 *)(unsigned long)(ct + 0x88) = 0;

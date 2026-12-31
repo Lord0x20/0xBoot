@@ -1,5 +1,5 @@
-/* Шим northbridge/intel/common/fixed_bars.h для сборки BOARD=x230.
- * Фиксированные базы SNB/IVB (как в coreboot Kconfig: MCHBAR 0xfed10000,
+/* Shim for northbridge/intel/common/fixed_bars.h (BOARD=x230 builds).
+ * Fixed SNB/IVB bases (coreboot Kconfig values: MCHBAR 0xfed10000,
  * DMIBAR 0xfed18000, EPBAR 0xfed19000). */
 #ifndef CB_FIXED_BARS_H
 #define CB_FIXED_BARS_H

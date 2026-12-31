@@ -1,8 +1,8 @@
-/* Перенос чистой математики таймингов MC из coreboot (GPL-2.0-only):
- *   northbridge/intel/sandybridge/raminit_native.c  — normalize_tclk, get_FRQ, get_*,
- *                                                     dram_timing (циклы)
- *   northbridge/intel/sandybridge/raminit_tables.c  — frq_* таблицы
- *   northbridge/intel/sandybridge/raminit_common.h/.c — union tc_*_reg, dram_timing_regs
+/* Pure MC timing math ported from coreboot (GPL-2.0-only):
+ *   northbridge/intel/sandybridge/raminit_native.c  - normalize_tclk, get_FRQ, get_*,
+ *                                                     dram_timing (cycles)
+ *   northbridge/intel/sandybridge/raminit_tables.c  - frq_* tables
+ *   northbridge/intel/sandybridge/raminit_common.h/.c - union tc_*_reg, dram_timing_regs
  */
 #include "raminit_calc.h"
 
@@ -10,7 +10,7 @@
 #define DIV_ROUND_UP(n, d) (((n) + (d) - 1) / (d))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
-/* значения из coreboot include/device/dram/common.h: 1/256 нс */
+/* values from coreboot include/device/dram/common.h: 1/256 ns */
 #define TCK_1200MHZ 212
 #define TCK_1100MHZ 232
 #define TCK_1066MHZ 240
@@ -27,7 +27,7 @@
 #define MAX_CAS 18
 #define TDLLK   512
 
-/* raminit_tables.c: [0] = опора 133 МГц (FRQ 3..10), [1] = 100 МГц (FRQ 7..12) */
+/* raminit_tables.c: [0] = 133 MHz ref (FRQ 3..10), [1] = 100 MHz (FRQ 7..12) */
 static const u32 frq_refi[2][8] = {
     { 3120, 4160, 5200, 6240, 7280, 8320, 9360, 10400 },
     { 5460, 6240, 7020, 7800, 8580, 9360, 0, 0 },
@@ -88,8 +88,8 @@ static u8 get_cwl(u32 tck) {
     }
 }
 
-/* coreboot normalize_tclk: подтянуть такт к ближайшей стандартной частоте сверху
- * и выбрать опору MPLL. поддержку 100 МГц считаем всегда есть (на наших платах — да). */
+/* coreboot normalize_tclk: round the clock up to the next standard frequency and
+ * pick the MPLL reference. we assume 100 MHz is always supported (it is on our boards). */
 static const struct {
     u16 tck;
     u8 base;
@@ -128,8 +128,8 @@ static int get_frq(struct ram_calc *c) {
     return 0;
 }
 
-/* coreboot find_cas_tck: CAS = ceil(tAA/tCK), ищем поддерживаемую в cas_supported;
- * не нашли — tCK++ и нормализуем заново (медленнее), пока не влезет. */
+/* coreboot find_cas_tck: CAS = ceil(tAA/tCK), look for a supported bit in
+ * cas_supported; none -> tCK++ and normalize again (slower) until it fits. */
 static int pick_cas_tck(struct ram_calc *c) {
     for (;;) {
         if (normalize_tck(c))
@@ -177,7 +177,7 @@ int ram_calc_timings(struct ram_calc *c) {
     if (get_frq(c))
         return -1;
 
-    /* dram_timing(): циклы */
+    /* dram_timing(): cycles */
     c->cwl = get_cwl(c->tck);
     c->trcd = DIV_ROUND_UP(c->trcd_in, c->tck);
     c->trp = DIV_ROUND_UP(c->trp_in, c->tck);
@@ -189,7 +189,7 @@ int ram_calc_timings(struct ram_calc *c) {
     c->twtr = DIV_ROUND_UP(c->twtr_in, c->tck);
     c->trfc = DIV_ROUND_UP(c->trfc_in, c->tck);
 
-    /* таблицы по (опора, FRQ) */
+    /* tables indexed by (ref, FRQ) */
     int b = (c->base_freq == 100);
     int idx = b ? (int)c->frq - 7 : (int)c->frq - 3;
     if (idx < 0 || idx > 7)
@@ -207,7 +207,7 @@ int ram_calc_timings(struct ram_calc *c) {
     u32 v32 = MIN((c->trefi * 89) / 10, (70000u << 8) / c->tck);
     c->trefi_x9 = v32 / 1024;
 
-    /* dram_timing_regs(): сырые значения, битовые поля как в union tc_*_reg */
+    /* dram_timing_regs(): raw values, bit fields as in union tc_*_reg */
     c->reg_dbp = (c->trcd & 0xF) | ((c->trp & 0xF) << 4) |
                  ((u32)(c->cas & 0xF) << 8) | ((u32)(c->cwl & 0xF) << 12) |
                  ((c->tras & 0xFF) << 16);

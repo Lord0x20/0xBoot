@@ -17,7 +17,7 @@ u32 e820_low(struct e820_entry *m, u32 max) {
     n = e820_add(m, n, max, 0, 0x9FC00, E820_USABLE);
     n = e820_add(m, n, max, 0x9FC00, 0x100000 - 0x9FC00, E820_RESERVED);
     n = e820_add(m, n, max, 0x100000, 0x3F0000 - 0x100000, E820_USABLE);
-    /* 0x3F0000 — наши ACPI-таблицы, отдаём ядру как reserved */
+    /* 0x3F0000 holds our ACPI tables, hand it to the kernel as reserved */
     n = e820_add(m, n, max, 0x3F0000, 0x1000, E820_RESERVED);
     return n;
 }
@@ -32,7 +32,7 @@ u32 e820_flat(struct e820_entry *m, u32 max, u32 ram_top, u64 ram_above4g) {
     return n;
 }
 
-/* числа из лога coreboot на 2×8GB (i5-3360M): below 3072M, above 13238M,
+/* numbers from the coreboot log on 2x8GB (i5-3360M): below 3072M, above 13238M,
  * TOLUD 0xc2a00000, reserved 0xc0000000..0xc29fffff (TSEG+GTT+UMA), ME UMA 32M. */
 #define IVB_STOLEN   (42ull << 20)
 #define IVB_ME_UMA   (32ull << 20)

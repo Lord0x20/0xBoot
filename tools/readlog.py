@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-# tools/readlog.py — разбор breadcrumb-лога из дампа флешки X230.
+# tools/readlog.py: parse the breadcrumb log out of an X230 flash dump.
 #
-# Лог лежит в отдельном 4К-секторе верхнего (4 МБ) чипа: image offset 0x3E0000,
-# в общем flash-пространстве PCH 0xBE0000. Записи по 8 байт:
+# The log sits in its own 4K sector of the top (4 MB) chip: image offset 0x3E0000,
+# PCH flash address 0xBE0000. Records are 8 bytes:
 #   {u32 magic = 0x30327830 ("0x20" little-endian), u32 step}
-# пишутся по порядку в стёртые (FF) слоты. Оборванная запись (step=FFFFFFFF)
-# пропускается, первая полностью FF-пара — конец лога.
+# written into erased (FF) slots in order. A torn record (step=FFFFFFFF) is
+# skipped, the first all-FF pair ends the log.
 #
-# usage: readlog.py <dump>   (дамп 4M верхнего чипа или 12M полный)
+# usage: readlog.py <dump>   (4M top chip dump or the full 12M)
 import struct
 import sys
 
@@ -25,7 +25,7 @@ def parse(img):
     elif len(img) == 12 * 1024 * 1024:
         off = OFF_12M
     else:
-        raise ValueError(f"размер {len(img)}: ждём дамп 4 МБ или 12 МБ")
+        raise ValueError(f"size {len(img)}: expected a 4 MB or 12 MB dump")
 
     recs = []
     for i in range(SECTOR // REC):
@@ -35,7 +35,7 @@ def parse(img):
         if magic != MAGIC:
             continue
         if step == 0xFFFFFFFF:
-            continue        # оборванная запись
+            continue        # torn record
         recs.append(step)
     return recs
 
@@ -52,7 +52,7 @@ def main(argv):
         print(f"readlog: {e}", file=sys.stderr)
         return 2
     if not recs:
-        print("readlog: лог пуст (сектор не стёрт или не прошит?)")
+        print("readlog: log is empty (sector not erased or not flashed?)")
         return 1
     for i, step in enumerate(recs):
         print(f"rec {i}: step 0x{step:08x}")

@@ -1,57 +1,58 @@
-# Прошивка X230 через CH341A
+# Flashing the X230 with a CH341A
 
-Коротко: две флешки под палмрестом, наша — **верхняя 4 МБ**. Нижнюю 8 МБ не трогаем,
-только бэкап. Восстановление проверяется **до** первой записи.
+Short version: two flash chips under the palmrest, ours is the **top 4 MB** one. The bottom
+8 MB chip is never touched, backup only. Restore is verified **before** the first write.
 
-## что нужно
+## what you need
 
-- X230 (вынуты батарея, зарядка, CMOS-батарейка — на всякий), крестовая отвёртка
-- CH341A **на 3.3 В** (у дешёвых на линиях 5 В — спалишь флешку или чипсет) + SOIC-8 клипса Pomona
+- X230 (battery, charger and CMOS coin out just in case), Phillips screwdriver
+- CH341A **at 3.3 V** (the cheap ones put 5 V on the lines and you cook the flash or the PCH)
+  plus a Pomona SOIC-8 clip
 - `flashrom`
 
-## разборка
+## taking it apart
 
-1. 7 винтов на днище (метки клавиатуры/тачпада), снять клавиатуру, отключить шлейф.
-2. Отщелкнуть палмрест, отключить его шлейф.
-3. Под чёрной наклейкой у тачпада — два SOIC-8:
-   - **верхний 4 МБ** — BIOS-регион, reset-вектор (`0x800000..0xBFFFFF` в общем адресном пространстве PCH)
-   - **нижний 8 МБ** — флеш-дескриптор, ME, GbE (`0x000000..0x7FFFFF`)
+1. 7 screws on the bottom (keyboard/touchpad marks), lift the keyboard, unplug its cable.
+2. Pop the palmrest, unplug its cable.
+3. Under the black tape near the touchpad there are two SOIC-8 chips:
+   - **top 4 MB**: BIOS region, reset vector (`0x800000..0xBFFFFF` in PCH flash address space)
+   - **bottom 8 MB**: flash descriptor, ME, GbE (`0x000000..0x7FFFFF`)
 
-## дамп (первым делом)
+## dump (before anything else)
 
     tools/flash.sh dump
 
-Читает каждый чип дважды, сверяет, кладёт `hw/bottom-8m.bin` + `hw/top-4m.bin`, печатает sha256.
-Если flashrom ругается на «multiple flash chip definitions match» — задать чип руками:
+Reads each chip twice, compares, writes `hw/bottom-8m.bin` + `hw/top-4m.bin`, prints sha256.
+If flashrom says "multiple flash chip definitions match", name the chip yourself:
 
     TOP_CHIP="MX25L3206E/MX25L3208E" tools/flash.sh dump
 
-частые: `MX25L3206E/MX25L3208E`, `W25Q32.V`, `W25Q32.W`, `EN25QH32`, `N25Q032..1E`.
+common ones: `MX25L3206E/MX25L3208E`, `W25Q32.V`, `W25Q32.W`, `EN25QH32`, `N25Q032..1E`.
 
-`hw/` в git не попадает — бэкап хранить в двух местах (локально + облако).
+`hw/` is gitignored; keep the backups in two places (local + cloud).
 
-## прошивка 0xBoot (верхний чип)
+## writing 0xBoot (top chip)
 
     tools/flash.sh write-top build/0xboot.rom
 
-скрипт проверит размер (4 МБ) и наличие бэкапа, потом `flashrom -w -v`.
+the script checks the size (4 MB) and that a backup exists, then runs `flashrom -w -v`.
 
-## откат
+## rollback
 
-    tools/flash.sh restore-top       # сток в верхний чип
-    tools/flash.sh restore-bottom    # сток в нижний (если трогали)
+    tools/flash.sh restore-top       # stock back into the top chip
+    tools/flash.sh restore-bottom    # stock back into the bottom chip (if it was touched)
 
-## служебное
+## misc
 
-    tools/flash.sh split coreboot.rom build/   # 12M образ -> bottom-8m.rom + top-4m.rom
+    tools/flash.sh split coreboot.rom build/   # 12M image -> bottom-8m.rom + top-4m.rom
     tools/flash.sh join                        # 8M + 4M -> hw/full-12m.bin
 
-`ifdtool -d hw/full-12m.bin` — посмотреть регионы дескриптора (ожидаемо: bios = 0x800000..0xBFFFFF).
+`ifdtool -d hw/full-12m.bin` shows the descriptor regions (expect bios = 0x800000..0xBFFFFF).
 
-## если не стартует
+## if it does not boot
 
-- клипса мимо: проверить ориентацию (pin 1 — точка на чипе)
-- прошит не тот чип: еще раз сверить, что образ 4 МБ и лёг в верхний
-- вернуть сток (`restore-top`), проверить, что плата жива, потом разбираться
-- PCH не даёт писать в BIOS-регион — проверить, что в дампе не выставлен FLOCKDN
-  и регионы дескриптора не закрывают верхний чип (см. `ifdtool -d`)
+- clip is off by one: check the orientation (pin 1 is the dot on the chip)
+- wrong chip flashed: recheck that the image is 4 MB and went into the top chip
+- restore stock (`restore-top`), confirm the board is alive, then debug
+- PCH refuses to write the BIOS region: check the dump for FLOCKDN and that descriptor
+  regions do not fence off the top chip (see `ifdtool -d`)

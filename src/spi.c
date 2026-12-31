@@ -1,6 +1,6 @@
-/* PCH SPI, hardware sequencing. Адресация сквозная по чипам на шине:
- * 8 МБ нижний (0x000000-0x7FFFFF) + 4 МБ верхний (0x800000-0xBFFFFF).
- * offsets/биты — ICH9/7-series SPI, сверено с coreboot common/spi.c.
+/* PCH SPI, hardware sequencing. Flash is addressed linearly across both chips:
+ * 8 MB bottom (0x000000-0x7FFFFF) + 4 MB top (0x800000-0xBFFFFF).
+ * offsets and bits: ICH9/7-series SPI, checked against coreboot common/spi.c.
  */
 #include "spi.h"
 #include "pci.h"
@@ -82,7 +82,7 @@ static void push_data(struct spi *s, const u8 *buf, u32 n) {
         wr32(s, R_FDATA + (n & ~3u), w);
 }
 
-/* кусок максимум 64 байта и не через границу 256 байт — как в coreboot */
+/* chunk: 64 bytes max, never crossing a 256-byte boundary, like coreboot */
 static u32 chunk(u32 addr, u32 len) {
     u32 n = len > 64 ? 64 : len;
     if (n > 256 - (addr & 0xFF))
@@ -153,7 +153,7 @@ int spi_init(struct spi *s) {
     if (!(hsfs & HSFS_FDV))
         return -1;
 
-    /* размер флеша: FLCOMP, при двух чипах (FLMAP0[9:8]) плюс второй */
+    /* flash size: FLCOMP, plus the second chip if FLMAP0[9:8] says so */
     wr32(s, R_FDOC, 4);
     u32 flmap0 = rd32(s, R_FDOD);
     wr32(s, R_FDOC, 0x1000);
@@ -165,12 +165,12 @@ int spi_init(struct spi *s) {
     if ((flmap0 >> 8) & 3)
         s->size += 1u << (19 + ((flcomp >> 3) & 7));
 
-    /* host-запись в BIOS-регион: BIOSWE=1, BLE и SMM_BWP выключить */
+    /* allow host writes to the BIOS region: BIOSWE=1, clear BLE and SMM_BWP */
     u8 bc = pci_read8(LPC_DEV, 0, LPC_BCNT);
     bc = (u8)((bc & ~(BCNT_BLE | BCNT_SMMBWP)) | BCNT_BIOSWE);
     pci_write8(LPC_DEV, 0, LPC_BCNT, bc);
 
-    /* sanity: читаем себя же через SPI и сверяем с маппингом */
+    /* sanity: read our own top bytes over SPI and compare with the mapping */
     u8 v[4];
     volatile u8 *mapped = (volatile u8 *)0xFFFFFFF0UL;
     if (spi_read(s, s->size - 16, v, 4))

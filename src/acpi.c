@@ -1,5 +1,5 @@
 /* ACPI: RSDP + RSDT + XSDT + MADT + MCFG + HPET + FADT(+FACS, DSDT)
- * всё в фикс. области RAM 0x3F0000 (e820: reserved).
+ * all in a fixed RAM area at 0x3F0000 (e820: reserved).
  */
 #include "acpi.h"
 #include "dbg.h"
@@ -20,7 +20,7 @@
 #define FACS_ADDR  (ACPI_MEM + 0x900)
 #define FADT_ADDR  (ACPI_MEM + 0xA00)
 
-/* 36-байтный заголовок описания таблицы */
+/* 36-byte description table header */
 static void hdr(u8 *t, const char *sig, u32 len, u8 rev) {
     memcpy(t, sig, 4);
     wr32le(t + 4, len);
@@ -119,9 +119,9 @@ static void build_hpet(void) {
     memcpy((void *)(unsigned long)HPET_ADDR, t, 56);
 }
 
-/* DSDT: AML и смещения полей _CRS генерирует tools/mkdsdt.py -> build/dsdt_aml.h
- * (ASL-эквивалент и раскладка — в mkdsdt.py). Окна PCI0._CRS патчим из board.
- * TODO: _PRT нет — ядро ругается "PCI INT A: no GSI" (ahci-драйвер всё равно встаёт) */
+/* DSDT: AML and the _CRS field offsets come from tools/mkdsdt.py -> build/dsdt_aml.h
+ * (ASL equivalent and layout live in mkdsdt.py). PCI0._CRS windows are patched from board.
+ * TODO: no _PRT yet, kernel complains "PCI INT A: no GSI" (ahci still probes) */
 static void build_dsdt(void) {
     u8 t[256];
     u32 len = 36 + (u32)sizeof(dsdt_aml);
@@ -131,7 +131,7 @@ static void build_dsdt(void) {
     hdr(t, "DSDT", len, 2);
     memcpy(aml, dsdt_aml, sizeof(dsdt_aml));
 
-    /* окна PCI0._CRS — из board */
+    /* PCI0._CRS windows come from board */
     wr16le(aml + AML_IO_MIN, (u16)board.pci_io_lo);
     wr16le(aml + AML_IO_MAX, (u16)board.pci_io_hi);
     wr16le(aml + AML_IO_LEN, (u16)(board.pci_io_hi - board.pci_io_lo + 1));
@@ -170,7 +170,7 @@ static void build_fadt(void) {
     t[44] = 1;                          /* int_model: multiple APIC */
     t[45] = 1;                          /* preferred_pm_profile */
     wr16le(t + 46, 9);                   /* sci_int */
-    wr32le(t + 48, 0);                   /* smi_cmd: 0 — SCI_EN уже взведён */
+    wr32le(t + 48, 0);                   /* smi_cmd: 0, SCI_EN is already set */
     wr32le(t + 56, PCH_PMBASE);          /* pm1a_evt_blk */
     wr32le(t + 64, PCH_PMBASE + 4);      /* pm1a_cnt_blk */
     wr32le(t + 76, PCH_PMBASE + 8);      /* pm_tmr_blk */
@@ -179,12 +179,12 @@ static void build_fadt(void) {
     t[89] = 2;                          /* pm1_cnt_len */
     t[91] = 4;                          /* pm_tmr_len */
     t[92] = 16;                         /* gpe0_blk_len */
-    wr16le(t + 96, 0xFFF);               /* p_lvl2_lat: нет C2 */
-    wr16le(t + 98, 0xFFF);               /* p_lvl3_lat: нет C3 */
+    wr16le(t + 96, 0xFFF);               /* p_lvl2_lat: no C2 */
+    wr16le(t + 98, 0xFFF);               /* p_lvl3_lat: no C3 */
     t[108] = 0x32;                      /* century */
     wr16le(t + 109, 0x0002);             /* iapc_boot_arch: 8042 */
     wr32le(t + 112, 0x84A5u);            /* flags: WBINVD|C1|SLP_BTN|RTC_S4|RST_REG|PLAT_CLK */
-    t[116] = 1;                         /* reset_reg: system I/O, 8 бит */
+    t[116] = 1;                         /* reset_reg: system I/O, 8 bits */
     t[117] = 8;
     wr64le(t + 120, 0xCF9);
     t[128] = 0x06;                      /* reset_value */
@@ -208,7 +208,7 @@ void acpi_build(void) {
 
     static const u32 tables[4] = { MADT_ADDR, MCFG_ADDR, HPET_ADDR, FADT_ADDR };
 
-    /* RSDT (v1, 32-битные указатели) */
+    /* RSDT (v1, 32-bit pointers) */
     u8 r[64];
     memset(r, 0, sizeof(r));
     hdr(r, "RSDT", 36 + sizeof(tables), 1);

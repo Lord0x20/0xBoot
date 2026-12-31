@@ -2,11 +2,11 @@
 #define CB_PCI_OPS_H
 
 #include <types.h>
-#include "pci.h"        /* наш src/pci.h: dev/fn/reg через 0xCF8/0xCFC */
+#include "pci.h"        /* our src/pci.h: dev/fn/reg via 0xCF8/0xCFC */
 
 typedef u32 pci_devfn_t;
 
-/* coreboot-кодировка devfn: (dev << 3) | fn; шина всегда 0 (как в raminit) */
+/* coreboot devfn encoding: (dev << 3) | fn; bus is always 0 (as in raminit) */
 #define PCI_DEV(bus, dev, fn) ((((bus) & 0xFF) << 8) | (((dev) & 0x1F) << 3) | ((fn) & 7))
 
 static inline u32 pci_read_config32(pci_devfn_t dev, u16 where) {

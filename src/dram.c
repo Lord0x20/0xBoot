@@ -1,8 +1,8 @@
-/* Скан SPD и план (частота/CL). raminit Ivy Bridge — в board/<name> (порт coreboot). */
+/* SPD scan and frequency/CL plan. Ivy Bridge raminit lives in board/<name> (coreboot port). */
 #include "dram.h"
 #include "dbg.h"
 
-/* 1/256 нс; выше 1600 не лезем — мобильный Ivy Bridge дальше не умеет */
+/* 1/256 ns; nothing above 1600, mobile Ivy Bridge won't go faster */
 static const struct {
     u32 mts, tck;
 } speeds[] = {

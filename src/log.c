@@ -1,6 +1,6 @@
-/* Breadcrumb-лог в отдельном 4k секторе флеша (адреса — из board).
- * Запись: 8-байтные записи {0x20-magic, step}, пишем в первый свободный
- * (все FF) слот; кончились — стираем сектор.
+/* Breadcrumb log in a spare 4k flash sector (addresses come from board).
+ * Records are 8 bytes: {0x20 magic, step}, written into the first free (all FF)
+ * slot; no slot left -> erase the sector.
  */
 #include "log.h"
 #include "dbg.h"
@@ -32,9 +32,9 @@ void breadcrumb(struct spi *s, u32 step) {
     }
 
     u32 rec[2] = { REC_MAGIC, step };
-    /* XXX: на живом PCH запись/erase не проверены — только сборка и readlog.py */
+    /* XXX: write/erase never ran on a real PCH */
     spi_write(s, board.log_flash + i * REC_SIZE, rec, REC_SIZE);
-    /* маппинг флеша — MTRR WP (чтения кэшируются), SPI-запись идёт мимо кэша:
-     * без сброса линии следующий breadcrumb увидит в кэше старые FF и затрёт слот */
+    /* mapped flash is MTRR WP (reads are cached), the SPI write goes around the cache:
+     * without dropping the line the next breadcrumb sees stale FF and overwrites the slot */
     __asm__ volatile ("clflush (%0)" : : "r"((const void *)(p + 2 * i)) : "memory");
 }

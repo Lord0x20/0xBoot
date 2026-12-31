@@ -34,7 +34,7 @@
 
 static u16 get_gpio_base(void)
 {
-	/* порт: без devicetree, путь как __SIMPLE_DEVICE__ (CP-путь выкинут) */
+	/* port: no devicetree, same as the __SIMPLE_DEVICE__ path (CP path dropped) */
 	return pci_read_config16(PCI_DEV(0, 0x1f, 0), GPIOBASE) & 0xfffe;
 }
 

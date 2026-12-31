@@ -1,16 +1,16 @@
-/* Порт native raminit (Ivy Bridge) из coreboot для X230.
- * Ядро порта — board/x230/cb/ (raminit_common.c, raminit_native.c, raminit_iosav.c,
- * raminit_shared.c, raminit_tables.c, ddr3.c — взяты из coreboot main, GPL-2.0).
- * Здесь клей: pmbase-хелперы, ME UMA, udelay по TSC, чтение SPD через наш SMBus,
- * dram_find_spds_ddr3/reinit_ctrl (адаптировано из coreboot raminit.c),
+/* Native raminit (Ivy Bridge) ported from coreboot for the X230.
+ * The port itself lives in board/x230/cb/ (raminit_common.c, raminit_native.c,
+ * raminit_iosav.c, raminit_shared.c, raminit_tables.c, ddr3.c from coreboot main, GPL-2.0).
+ * This file is the glue: pmbase helpers, ME UMA, TSC udelay, SPD reads over our SMBus,
+ * dram_find_spds_ddr3/reinit_ctrl (adapted from coreboot raminit.c),
  * die / system_reset / config_of_soc / get_platform_type.
- * BAR-ы, GGC, PAM, VT-d — вендоренные early_init.c / early_pch.c (GPL-2.0).
+ * BARs, GGC, PAM, VT-d are in the vendored early_init.c / early_pch.c (GPL-2.0).
  *
- * Статус: собирается (make BOARD=x230); на железе НЕ проверено.
- * Полный набор шагов coreboot romstage: early_pch_init (+ SMBus), systemagent_early_init,
- * BAR-ы/графика, ME UMA, wait_txt_clear, early_pch_init_native/early_init_dmi/
- * early_thermal_init, SPD -> dram_find_spds_ddr3 -> try_init_dram_ddr3, хвост.
- * CAR и переезд стека — в board/x230/x230_car.S.
+ * Status: builds (make BOARD=x230); NOT tested on hardware.
+ * Full coreboot romstage order: early_pch_init (+ SMBus), systemagent_early_init,
+ * BARs/graphics, ME UMA, wait_txt_clear, early_pch_init_native/early_init_dmi/
+ * early_thermal_init, SPD -> dram_find_spds_ddr3 -> try_init_dram_ddr3, tail.
+ * CAR and the stack move live in board/x230/x230_car.S.
  */
 #include "board.h"
 #include "../cb/raminit_common.h"
@@ -37,7 +37,7 @@
 #define HOST_BRIDGE PCI_DEV(0, 0, 0)
 #define PCH_ME_DEV  PCI_DEV(0, 0x16, 0)
 
-/* та же раскладка SPD-адресов, что в coreboot devicetree x230:
+/* same SPD address layout as the coreboot x230 devicetree:
  * 0x50 = ch0 slot0, 0x51 = ch1 slot0 */
 static const struct northbridge_intel_sandybridge_config x230_cfg = {
     .max_mem_clock_mhz = 800,          /* DDR3-1600 (coreboot: max_ddr3_freq 1600) */
@@ -68,8 +68,8 @@ void full_reset(void) {
     system_reset();
 }
 
-/* PMBASE-хелперы (адаптировано из coreboot southbridge/intel/common/pmbase.c,
- * путь __SIMPLE_DEVICE__: PMBASE читаем из LPC 0:31.0 каждый раз) */
+/* PMBASE helpers (adapted from coreboot southbridge/intel/common/pmbase.c,
+ * __SIMPLE_DEVICE__ path: read PMBASE from LPC 0:31.0 every time) */
 u16 lpc_get_pmbase(void) {
     return (u16)(pci_read_config16(PCI_DEV(0, 0x1f, 0), 0x40) & 0xfffc);
 }
@@ -98,7 +98,7 @@ u32 read_pmbase32(const u8 addr) {
     return inl((u16)(lpc_get_pmbase() + addr));
 }
 
-/* нет devicetree: один «включённый» девайс с пустым конфигом southbridge */
+/* no devicetree: one "enabled" device with an empty southbridge config */
 static struct southbridge_intel_bd82x6x_config sb_cfg;
 static struct device sb_dev = { .enabled = 1, .chip_info = &sb_cfg };
 
@@ -108,14 +108,14 @@ const struct device *pcidev_on_root(u8 dev, u8 fn) {
     return &sb_dev;
 }
 
-/* coreboot common/early_smbus.c: у нас — наш smbus_init (BAR 0x400, HOSTC) */
+/* coreboot common/early_smbus.c: ours is smbus_init (BAR 0x400, HOSTC) */
 void enable_smbus(void) {
     struct smbus sm;
     smbus_init(&sm);
 }
 
-/* udelay по TSC: частота = max non-turbo ratio (MSR_PLATFORM_INFO 0xCE, биты 15:8) * 100 МГц.
- * на SNB/IVB TSC инвариантен к P-state. без статики: до RAM глобалов нет. */
+/* TSC udelay: frequency = max non-turbo ratio (MSR_PLATFORM_INFO 0xCE, bits 15:8) * 100 MHz.
+ * on SNB/IVB the TSC is invariant to P-states. no statics: no globals before RAM. */
 static inline u64 rdtsc_now(void) {
     u32 lo, hi;
     __asm__ volatile ("rdtsc" : "=a"(lo), "=d"(hi));
@@ -132,7 +132,7 @@ void udelay(unsigned int usec) {
         ;
 }
 
-/* как в coreboot early_me.c: ждём ME UMA valid, читаем размер */
+/* like coreboot early_me.c: wait for ME UMA valid, then read the size */
 int intel_early_me_init(void) {
     union me_uma uma;
 
@@ -153,7 +153,7 @@ int intel_early_me_uma_size(void) {
     return uma.valid ? (int)uma.size : 0;
 }
 
-/* из coreboot raminit.c: ждём, пока TXT освободит регион */
+/* from coreboot raminit.c: wait for TXT to release the region */
 static void wait_txt_clear(void) {
     u32 a, b, c, d;
 
@@ -188,7 +188,7 @@ static void disable_channel(ramctr_timing *ctrl, int channel) {
     memset(&ctrl->info.dimm[channel][0], 0, sizeof(ctrl->info.dimm[0]));
 }
 
-/* адаптировано из coreboot raminit.c (один-в-один, без MRC/SMBIOS) */
+/* adapted from coreboot raminit.c (1:1, without MRC/SMBIOS) */
 static void reinit_ctrl(ramctr_timing *ctrl, const u32 cpuid) {
     memset(ctrl, 0, sizeof(*ctrl));
     ctrl->cpu = cpuid;
@@ -284,11 +284,11 @@ int x230_raminit(void) {
 
     dbg_puts("raminit: start\n");
 
-    /* как coreboot romstage до raminit */
+    /* as in coreboot romstage before raminit */
     early_pch_init();               /* LPC decode, BARs (RCBA/PMBASE/GPIOBASE), GbE, GPIO, SMBus */
-    systemagent_early_init();       /* BARs northbridge, PAM, VT-d, графика (GGC: 32M UMA+2M GTT), PEG */
+    systemagent_early_init();       /* BARs northbridge, PAM, VT-d, graphics (GGC: 32M UMA+2M GTT), PEG */
 
-    /* лестница breadcrumbs (docs/notes.md): 0x01 — до обучения памяти */
+    /* breadcrumb ladder (docs/notes.md): 0x01 before memory training */
     have_spi = spi_init(&sp) == 0;
     if (have_spi)
         breadcrumb(&sp, 0x01);
@@ -303,15 +303,15 @@ int x230_raminit(void) {
 
     if ((pci_read_config16(SOUTHBRIDGE, 0xa2) & 0xa0) == 0x20 && mchbar_read32(SSKPD)) {
         mchbar_write32(SSKPD, 0);
-        system_reset();             /* как coreboot: для чистого старта нужен сброс */
+        system_reset();             /* like coreboot: a clean start needs a reset */
     }
 
     early_pch_init_native();
     early_init_dmi();
-    early_thermal_init();           /* TODO: USB-debug/TXT/DPR не портированы */
+    early_thermal_init();           /* TODO: USB debug/TXT/DPR not ported */
 
     if (smbus_init(&sm)) {
-        dbg_puts("raminit: smbus нет\n");
+        dbg_puts("raminit: no smbus\n");
         return -1;
     }
 
@@ -321,10 +321,10 @@ int x230_raminit(void) {
     err = try_init_dram_ddr3(&ctrl, 0, false, me_uma_size);
 
     if (err) {
-        /* fallback: выключить канал, на котором упало обучение (как в coreboot) */
-        dbg_puts("raminit: training failed, канал ");
+        /* fallback: disable the channel that failed training (like coreboot) */
+        dbg_puts("raminit: training failed, channel ");
         dbg_dec((u32)GET_ERR_CHANNEL(err));
-        dbg_puts(" выключаю\n");
+        dbg_puts(" disabled\n");
 
         reinit_ctrl(&ctrl, cpu_get_cpuid());
         read_spds(&sm, spds);
@@ -345,7 +345,7 @@ int x230_raminit(void) {
     dram_zones(&ctrl, 0);
 
     if (have_spi)
-        breadcrumb(&sp, 0x02);      /* 0x02 — обучение прошло */
+        breadcrumb(&sp, 0x02);      /* 0x02: training passed */
 
     dbg_puts("raminit: ok, ");
     dbg_dec((u32)(ctrl.channel_size_mb[0] + ctrl.channel_size_mb[1]));

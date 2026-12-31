@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# e820_ivb: раскладка X230 (TOLUD-дыра, stolen 42M, ME UMA 32M).
-# Сверка с логом coreboot board-status lenovo/x230/4.0-6522 (2×8GB):
+# e820_ivb: X230 layout (TOLUD hole, stolen 42M, ME UMA 32M).
+# Checked against the coreboot board-status log lenovo/x230/4.0-6522 (2x8GB):
 #   "Available memory below 4GB: 3072M", "Available memory above 4GB: 13238M",
 #   TOLUD 0xc2a00000, TOUUD 0x43b600000, reserved 0xc0000000..0xc29fffff.
 import os
@@ -38,7 +38,7 @@ class E820(unittest.TestCase):
     def test_16gb_as_log(self):
         e, top = self.run_case(16384)
         self.assertEqual(len(e), 7)
-        self.assertEqual(top, 0xC0000000)      # конец low usable: 3G
+        self.assertEqual(top, 0xC0000000)      # end of low usable: 3G
         self.assertEqual(e[0], (0, 0x9FC00, 1))
         self.assertEqual(e[1], (0x9FC00, 0x100000 - 0x9FC00, 2))
         self.assertEqual(e[2], (0x100000, 0x2F0000, 1))
@@ -46,12 +46,12 @@ class E820(unittest.TestCase):
         self.assertEqual(e[4], (0x3F1000, 0xC0000000 - 0x3F1000, 1))
         self.assertEqual(e[5], (0xC0000000, 42 << 20, 2))      # TSEG+GTT+UMA
         self.assertEqual(e[6], (0x100000000, 13238 << 20, 1))
-        # как в логе coreboot: TOLUD 0xc2a00000, TOUUD 0x43b600000
+        # as in the coreboot log: TOLUD 0xc2a00000, TOUUD 0x43b600000
         self.assertEqual(e[4][0] + e[4][1] + e[5][1], 0xC2A00000)
         self.assertEqual(e[6][0] + e[6][1], 0x43B600000)
 
     def test_8gb(self):
-        # 4+4 ГБ: ниже 3 ГБ usable, дыра 42М, остаток (5046М) выше 4Г
+        # 4+4 GB: 3 GB usable low, 42M hole, the rest (5046M) above 4G
         e, top = self.run_case(8192)
         self.assertEqual(len(e), 7)
         self.assertEqual(top, 0xC0000000)
@@ -60,7 +60,7 @@ class E820(unittest.TestCase):
         self.assertEqual(e[6], (0x100000000, 5046 << 20, 1))
 
     def test_2gb_small(self):
-        # маленькая память: всё ниже 4G, stolen 42М сверху, above4g нет
+        # small memory: everything below 4G, 42M stolen on top, no above4g
         e, top = self.run_case(2048)
         self.assertEqual(len(e), 6)
         self.assertEqual(top, 2006 << 20)

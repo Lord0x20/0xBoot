@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# tools/mkdsdt.py -> build/dsdt_aml.h: смещения AML_* обязаны указывать на
-# реальные поля _CRS, а src/acpi.c — брать AML из сгенерированного заголовка.
+# tools/mkdsdt.py -> build/dsdt_aml.h: the AML_* offsets must point at real
+# _CRS fields, and src/acpi.c must take AML from the generated header.
 import os
 import re
 import subprocess
@@ -30,7 +30,7 @@ class Dsdt(unittest.TestCase):
         return int.from_bytes(self.aml[o:o + 4], "little")
 
     def test_offsets_point_to_fields(self):
-        # значения — те, что mkdsdt.py кладёт в _CRS (окна PCI0 по умолчанию)
+        # values that mkdsdt.py puts into _CRS (default PCI0 windows)
         self.assertEqual(self.rd16("AML_IO_MIN"), 0x0D00)
         self.assertEqual(self.rd16("AML_IO_MAX"), 0xFFFF)
         self.assertEqual(self.rd16("AML_IO_LEN"), 0xF300)
@@ -41,9 +41,9 @@ class Dsdt(unittest.TestCase):
     def test_acpi_uses_generated_header(self):
         src = open(ACPI, encoding="utf-8").read()
         self.assertIn('#include "dsdt_aml.h"', src)
-        self.assertNotIn("dsdt_aml[] = {", src)      # блоб не вернулся руками
+        self.assertNotIn("dsdt_aml[] = {", src)      # the blob is not back by hand
         for name in self.defs:
-            self.assertNotIn("#define " + name, src)  # смещения — тоже не руками
+            self.assertNotIn("#define " + name, src)  # offsets not by hand either
 
 
 if __name__ == "__main__":

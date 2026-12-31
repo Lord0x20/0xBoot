@@ -1,12 +1,12 @@
-# Бенчмарки
+# Benchmarks
 
-QEMU q35, 128M, TCG (без KVM), 2026-12-28. Цифры — для сравнения своих же изменений.
+QEMU q35, 128M, TCG (no KVM), 2026-12-28. Numbers are only for comparing our own changes.
 
-| что | время |
+| what | time |
 |---|---|
-| `make run`: wall от старта qemu до выхода (firmware → Linux → /init) | 5.4–5.7 s |
-| ядро: kmsg `Run /init as init process` (от старта ядра) | 2.65 s |
+| `make run`: wall from qemu start to exit (firmware -> Linux -> /init) | 5.4-5.7 s |
+| kernel: kmsg `Run /init as init process` (from kernel start) | 2.65 s |
 | `make test`: selftest + reboot 0xCF9 | ~0.09 s |
 
-Когда появится X230: мерить TSC от reset до прыжка в ядро и от reset до
-первой строки ядра (сравнение со стоковой прошивкой).
+Once an X230 shows up: measure TSC from reset to the kernel jump, and from reset to the
+first kernel line, against stock firmware.

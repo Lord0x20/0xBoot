@@ -3,7 +3,7 @@
 
 #include <types.h>
 
-/* нет nvram/флеш-опций: отдаём дефолт (как пустой CMOS у coreboot) */
+/* no nvram/flash options: return the default (like empty CMOS in coreboot) */
 static inline u32 get_uint_option(const char *name, u32 def) {
     (void)name;
     return def;

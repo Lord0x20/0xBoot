@@ -1,10 +1,10 @@
-/* host-проверка: вендоренный coreboot-овский dram_timing() (raminit_native.c)
- * на параметрах из лога X230 даёт те же циклы, что наш raminit_calc и лог.
- * Собирается test_ramcalc.py; сюда же подтянуты cb-файлы целиком (линкуются). */
+/* host check: the vendored coreboot dram_timing() (raminit_native.c) on X230
+ * log parameters gives the same cycles as our raminit_calc and the log.
+ * built by test_ramcalc.py; the cb files are pulled in whole (linked) here. */
 #include <stdio.h>
 #include <string.h>
 
-#include "../board/x230/cb/raminit_native.c"   /* static dram_timing() виден тут */
+#include "../board/x230/cb/raminit_native.c"   /* static dram_timing() is visible here */
 
 void die(const char *msg) { fprintf(stderr, "die: %s\n", msg); __builtin_trap(); }
 enum platform_type get_platform_type(void) { return PLATFORM_MOBILE; }

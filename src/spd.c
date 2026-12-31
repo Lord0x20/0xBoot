@@ -1,5 +1,5 @@
-/* DDR3 SPD: декодер по JEDEC 21-C Annex K.
- * offsets/формулы сверены с coreboot device/dram/ddr3.c (GPL-2.0-or-later)
+/* DDR3 SPD decoder per JEDEC 21-C Annex K.
+ * offsets and formulas checked against coreboot device/dram/ddr3.c (GPL-2.0-or-later)
  */
 #include "spd.h"
 
@@ -31,7 +31,7 @@ int spd_decode(const u8 *spd, struct dimm *d) {
     if (spd[2] != 0x0b)
         return -1;
 
-    /* crc закрывает 126 байт, либо 117 если выставлен бит 7 в spd[0] */
+    /* crc covers 126 bytes, or 117 when bit 7 in spd[0] is set */
     u32 n = (spd[0] & 0x80) ? 117 : 126;
     if (spd_crc16(spd, n) != (u16)((spd[127] << 8) | spd[126]))
         return -2;
@@ -64,7 +64,7 @@ int spd_decode(const u8 *spd, struct dimm *d) {
     d->trtp = spd[27] * mtb;
     d->tfaw = (((spd[28] & 0x0f) << 8) + spd[29]) * mtb;
 
-    /* fine timebase поправка, SPD rev >= 1.1 */
+    /* fine timebase correction, SPD rev >= 1.1 */
     if (spd[1] >= 0x11 && (spd[9] & 0x0f)) {
         u32 ftb = (((u16)spd[9] & 0xf0) << 4) / (spd[9] & 0x0f);
         d->tck = (u32)((s32)d->tck + ftb_adj(spd[34], ftb));

@@ -1,6 +1,6 @@
-/* test/init.c — /init тестового initramfs: доказать, что мы в userspace.
- * сырые сисколлы: ioperm, mount devtmpfs, вылить /dev/kmsg в debugcon (0xE9),
- * напечатать "userspace ok" и выйти из qemu (isa-debug-exit 33).
+/* test/init.c: /init of the test initramfs, proof that we reached userspace.
+ * raw syscalls: ioperm, mount devtmpfs, dump /dev/kmsg to debugcon (0xE9),
+ * print "userspace ok" and exit qemu (isa-debug-exit 33).
  */
 typedef unsigned short u16;
 typedef unsigned char u8;
@@ -21,7 +21,7 @@ static void outb(u16 port, u8 v) {
 }
 
 static void kmsg_dump(void) {
-    /* в initramfs devtmpfs не смонтирован — монтируем сами */
+    /* devtmpfs is not mounted in the initramfs, mount it ourselves */
     sc(165, (long)"devtmpfs", (long)"/dev", (long)"devtmpfs", 0, 0);
 
     long fd = sc(2, (long)"/dev/kmsg", 0x800 /* O_RDONLY|O_NONBLOCK */, 0, 0, 0);
@@ -49,7 +49,7 @@ void _start(void) {
     for (const char *p = msg; *p; p++)
         outb(0xE9, (u8)*p);
 
-    outb(0xF4, 0x10);                   /* qemu выйдет с кодом 33 */
+    outb(0xF4, 0x10);                   /* qemu exits with code 33 */
     for (;;)
         __asm__ volatile ("pause");
 }

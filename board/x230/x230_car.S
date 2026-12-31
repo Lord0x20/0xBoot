@@ -1,15 +1,15 @@
-/* Cache-as-RAM (только BOARD=x230).
- * Механизм как в coreboot cpu/intel/car/non-evict/cache_as_ram.S:
- *   MTRR0 = WB на 0xFEF00000..0xFEF7FFFF (CAR-окно 512K),
- *   MTRR1 = WRPROT на флэш 0xFFC00000..0xFFFFFFFF (XIP-код),
- *   def type = UC + MTRR enable; CR0.CD=0,NW=0; прогрев по dword в каждой
- *   64-байтной линии; MSR 0x2e0 (no-eviction) биты 0|1.
- * board_car_setup вызывается из _start32 (32-bit, без пейджинга, без стека) и
- * заканчивает прыжком на _start32_cont. Стек после него — CAR top (0xFEF80000).
+/* Cache-as-RAM (BOARD=x230 only).
+ * Same mechanism as coreboot cpu/intel/car/non-evict/cache_as_ram.S:
+ *   MTRR0 = WB for 0xFEF00000..0xFEF7FFFF (512K CAR window),
+ *   MTRR1 = WRPROT for flash 0xFFC00000..0xFFFFFFFF (XIP code),
+ *   def type = UC + MTRR enable; CR0.CD=0,NW=0; touch one dword per 64-byte
+ *   line; MSR 0x2e0 (no-eviction) bits 0|1.
+ * board_car_setup is called from _start32 (32-bit, no paging, no stack) and
+ * finishes with a jump to _start32_cont. The stack after it is CAR top (0xFEF80000).
  *
- * board_pre_main/x230_leave_car — 64-bit: raminit, потом выключить CAR
- * (no-evict=0, MTRR0=0, invd), включить MTRR2 WB на 0..2M (стек), пересесть на
- * стек 0x200000 и прыгнуть на _post_car (там зовётся main).
+ * board_pre_main/x230_leave_car are 64-bit: raminit, then CAR off
+ * (no-evict=0, MTRR0=0, invd), MTRR2 WB for 0..2M (stack), switch to the
+ * 0x200000 stack and jump to _post_car (main is called there).
  */
 #define MTRR_CAP        0xfe
 #define MTRR_DEF_TYPE   0x2ff
@@ -27,7 +27,7 @@
 
 .globl board_car_setup
 board_car_setup:
-    /* MTRRdefType = 0 (выключены, тип UC) */
+    /* MTRRdefType = 0 (disabled, UC default) */
     movl $MTRR_DEF_TYPE, %ecx
     xorl %eax, %eax
     xorl %edx, %edx
@@ -48,7 +48,7 @@ board_car_setup:
     cmpl $0x270, %ecx
     jb 1b
 
-    /* все переменные MTRR = 0 (cap.eax[7:0] пар) */
+    /* zero all variable MTRRs (cap.eax[7:0] pairs) */
     movl $MTRR_CAP, %ecx
     rdmsr
     andl $0xff, %eax
@@ -62,7 +62,7 @@ board_car_setup:
     decl %edi
     jnz 2b
 
-    /* mask_hi: (1 << (phys_bits - 32)) - 1 из CPUID 0x80000008 */
+    /* mask_hi: (1 << (phys_bits - 32)) - 1 from CPUID 0x80000008 */
     movl $0x80000008, %eax
     cpuid
     movzbl %al, %ecx
@@ -82,7 +82,7 @@ board_car_setup:
     movl %esi, %edx
     wrmsr
 
-    /* MTRR1: флэш, WRPROT */
+    /* MTRR1: flash, WRPROT */
     movl $0x202, %ecx
     movl $(FLASH_BASE | 5), %eax
     xorl %edx, %edx
@@ -92,19 +92,19 @@ board_car_setup:
     movl %esi, %edx
     wrmsr
 
-    /* MTRRdefType: enable, тип по умолчанию UC */
+    /* MTRRdefType: enable, default type UC */
     movl $MTRR_DEF_TYPE, %ecx
     movl $0x800, %eax
     xorl %edx, %edx
     wrmsr
 
-    /* включить кэш: CR0.CD=0,NW=0 (reset ставит их в 1), invd */
+    /* enable the cache: CR0.CD=0,NW=0 (reset sets both), invd */
     movl %cr0, %eax
     andl $0x9FFFFFFF, %eax
     invd
     movl %eax, %cr0
 
-    /* coreboot-овский трюк: CD=1 -> invd -> CD=0 */
+    /* coreboot trick: CD=1 -> invd -> CD=0 */
     movl %cr0, %eax
     orl $0x40000000, %eax
     movl %eax, %cr0
@@ -112,14 +112,14 @@ board_car_setup:
     andl $0x9FFFFFFF, %eax
     movl %eax, %cr0
 
-    /* no-evict on: байт 0|1, бит 1 снять */
+    /* no-evict on: set bit 0, clear bit 1 */
     movl $NOEVICT_MSR, %ecx
     rdmsr
     orl $1, %eax
     andl $0xFFFFFFFD, %eax
     wrmsr
 
-    /* прогреть: по dword в каждой 64-байтной линии CAR */
+    /* warm up: one dword per 64-byte CAR line */
     movl $CAR_BASE, %edi
     movl $(CAR_SIZE / 64), %ecx
     movl $0x12345678, %eax
@@ -128,20 +128,20 @@ board_car_setup:
     decl %ecx
     jnz 3b
 
-    /* no-evict run: биты 0|1 */
+    /* no-evict run: bits 0|1 */
     movl $NOEVICT_MSR, %ecx
     rdmsr
     orl $3, %eax
     wrmsr
 
-    /* обнулить CAR */
+    /* zero CAR */
     movl $CAR_BASE, %edi
     movl $(CAR_SIZE / 4), %ecx
     cld
     xorl %eax, %eax
     rep stosl
 
-    /* стек в CAR */
+    /* stack in CAR */
     movl $CAR_TOP, %esp
     jmp _start32_cont
 
@@ -152,13 +152,13 @@ board_pre_main:
     call x230_raminit
     testl %eax, %eax
     jnz .Lram_bad
-    movq $0x200000, %rdi        /* новый стек: DRAM */
+    movq $0x200000, %rdi        /* new stack: DRAM */
     leaq _post_car(%rip), %rsi
     jmp x230_leave_car
 .Lram_bad:
-    call halt                   /* util.c: cli; hlt навсегда */
+    call halt                   /* util.c: cli; hlt forever */
 
-/* rdi = новый rsp, rsi = продолжение. Не возвращается. */
+/* rdi = new rsp, rsi = continuation. never returns. */
 .globl x230_leave_car
 x230_leave_car:
     /* mask_hi */
@@ -170,7 +170,7 @@ x230_leave_car:
     shll %cl, %r10d
     decl %r10d
 
-    /* MTRR2: WB на 0..2M — новый стек 0x200000 (bss в CAR-окне после переезда мёртв) */
+    /* MTRR2: WB for 0..2M, the new 0x200000 stack (bss in the CAR window is dead after the move) */
     movl $0x204, %ecx
     movl $6, %eax
     xorl %edx, %edx
@@ -180,13 +180,13 @@ x230_leave_car:
     movl %r10d, %edx
     wrmsr
 
-    /* MTRR0 (CAR) выключить */
+    /* MTRR0 (CAR) off */
     movl $0x201, %ecx
     xorl %eax, %eax
     xorl %edx, %edx
     wrmsr
 
-    /* no-evict выключить */
+    /* no-evict off */
     movl $NOEVICT_MSR, %ecx
     xorl %eax, %eax
     xorl %edx, %edx

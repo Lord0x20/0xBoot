@@ -1,5 +1,5 @@
-/* real mode -> protected -> long mode, дальше зовём main().
- * адреса зашиты под верхнее 64k окно BIOS-региона (0xFFFF0000..0xFFFFFFFF).
+/* real mode -> protected -> long mode, then main().
+ * addresses are hardcoded for the top 64k window of the BIOS region (0xFFFF0000..0xFFFFFFFF).
  */
 
 .section .early.16, "ax"
@@ -15,9 +15,9 @@ _start16:
     movw %ax, %fs
     movw %ax, %gs
 
-    /* %cs: — единственный сегмент с base 0xFFFF0000 в real mode.
-     * 0x66 префикс: 32-битный base в lgdt, иначе обрежется до 24 бит.
-     * вычитаем базу окна: в операнде должен быть 16-битный offset. */
+    /* %cs: is the only segment with base 0xFFFF0000 in real mode.
+     * 0x66 prefix: 32-bit base in lgdt, otherwise it gets cut to 24 bits.
+     * subtract the window base: the operand has to be a 16-bit offset. */
     lgdtl %cs:(gdt_desc - 0xFFFF0000)
 
     movl %cr0, %eax
@@ -38,17 +38,17 @@ _start32:
     movw %ax, %gs
 
 #ifdef BOARD_CAR
-    /* плата без RAM на ресете: cache-as-RAM (MTRR+no-evict), стек в CAR.
-     * board_car_setup не возвращается, а прыгает на _start32_cont. */
+    /* board with no RAM at reset: cache-as-RAM (MTRR+no-evict), stack in CAR.
+     * board_car_setup does not return, it jumps to _start32_cont. */
     jmp board_car_setup
 .globl _start32_cont
 _start32_cont:
 #else
-    movl $0x200000, %esp        /* стек в RAM: .data лежит в ROM-маппинге */
+    movl $0x200000, %esp        /* stack in RAM: .data sits in the ROM mapping */
 #endif
 
     movl %cr4, %eax
-    orl $0x620, %eax            /* PAE + OSFXSR + OSXMMEXCPT: gcc шлёт SSE */
+    orl $0x620, %eax            /* PAE + OSFXSR + OSXMMEXCPT: gcc emits SSE */
     movl %eax, %cr4
 
     movl $pt_pml4, %eax
@@ -60,7 +60,7 @@ _start32_cont:
     wrmsr
 
     movl %cr0, %eax
-    orl $0x80000000, %eax       /* PG, с LME это уже long mode */
+    orl $0x80000000, %eax       /* PG, with LME this is long mode */
     movl %eax, %cr0
 
     ljmp $0x18, $_start64
@@ -77,8 +77,8 @@ _start64:
     movw %ax, %gs
 
 #ifdef BOARD_CAR
-    /* стек уже есть: CAR (из board_car_setup). raminit + переезд на стек
-     * в DRAM (0x200000) -> прыжок на _post_car уже на новом стеке. */
+    /* stack already exists: CAR (from board_car_setup). raminit + move to the
+     * DRAM stack (0x200000) -> jump to _post_car on the new stack. */
     jmp board_pre_main
 .globl _post_car
 _post_car:
@@ -109,8 +109,8 @@ gdt_desc:
 .section .data
 .balign 16
 
-/* PML4 -> PDPT -> 4 x PD, 2M страницы, identity 0..4G.
- * 1G-страницы не используем: у qemu64 нет pdpe1gb. */
+/* PML4 -> PDPT -> 4 x PD, 2M pages, identity 0..4G.
+ * no 1G pages: qemu64 has no pdpe1gb. */
 .balign 4096
 pt_pml4:
     .quad pt_pdpt + 3

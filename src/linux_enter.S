@@ -1,6 +1,6 @@
-/* Вход в Linux (64-bit boot protocol).
- * rdi = entry, rsi = boot_params, rdx = gdtr (10 байт)
- * ядро требует: 64-bit mode + paging, CS=0x10 code64, DS/ES/SS=0x18, cli.
+/* Linux entry (64-bit boot protocol).
+ * rdi = entry, rsi = boot_params, rdx = gdtr (10 bytes)
+ * kernel wants: 64-bit mode + paging, CS=0x10 code64, DS/ES/SS=0x18, cli.
  */
 .section .text.64, "ax"
 .code64

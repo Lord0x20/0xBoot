@@ -1,5 +1,5 @@
-/* Минимум по PCH (QM77 / 7-series): RCBA, ECAM, HPET.
- * SATA mode (0x90 = 0x0060) живёт в ahci.c, SPI — в spi.c.
+/* PCH minimum (QM77 / 7-series): RCBA, ECAM, HPET.
+ * SATA mode (0x90 = 0x0060) lives in ahci.c, SPI in spi.c.
  */
 #include "pch.h"
 #include "pci.h"
@@ -13,7 +13,7 @@ u32 pch_rcba(void) {
 }
 
 u64 pch_ecam(void) {
-    /* как coreboot на ivy bridge: PCIEXBAR = 0xE0000000, 256M, enable */
+    /* same as coreboot on ivy bridge: PCIEXBAR = 0xE0000000, 256M, enable */
     pci_write32(0, 0, 0x60, 0xE0000000u | 1);
     pci_write32(0, 0, 0x64, 0);
     return 0xE0000000ull;
@@ -26,14 +26,14 @@ void pch_hpet_enable(void) {
     v &= ~3u;
     v |= 1u << 7;
     *hptc = v;
-    (void)*hptc;                /* posted write: перечитать */
+    (void)*hptc;                /* posted write: read it back */
 
     volatile u32 *cfg = (volatile u32 *)(unsigned long)(HPET_BASE + 0x10);
     *cfg |= 1u;                 /* HPET main counter enable */
 }
 
 void pch_pm_init(void) {
-    /* PMBASE 0x600 | enable, ACPI_CTRL.ACPI_EN (bit7), SCI = IRQ9 (биты 2:0 = 0) */
+    /* PMBASE 0x600 | enable, ACPI_CTRL.ACPI_EN (bit7), SCI = IRQ9 (bits 2:0 = 0) */
     u32 pm = pci_read32(LPC_DEV, 0, 0x40);
     pm = (pm & ~0xFF80u) | PCH_PMBASE | 1u;
     pci_write32(LPC_DEV, 0, 0x40, pm);
@@ -41,7 +41,7 @@ void pch_pm_init(void) {
     u8 ac = pci_read8(LPC_DEV, 0, 0x44);
     pci_write8(LPC_DEV, 0, 0x44, (u8)((ac & ~0x07) | 0x80));
 
-    /* SCI_EN: APM_CMD (0xB2) ACPI_ENABLE + прямая запись, как coreboot pm_init */
+    /* SCI_EN: APM_CMD (0xB2) ACPI_ENABLE + direct write, like coreboot pm_init */
     outb(0xB2, 0x02);
     outw(PCH_PMBASE + 4, (u16)(inw(PCH_PMBASE + 4) | 1));
 }
